@@ -54,8 +54,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -71,7 +76,6 @@ import com.foodagent.app.core.model.ShopHashUtils
 import com.foodagent.app.core.model.SpatialMarker
 import com.foodagent.app.core.model.SpatialPlan
 import com.foodagent.app.ui.theme.AccentBlue
-import com.foodagent.app.ui.theme.AccentBlueSoft
 import com.foodagent.app.ui.theme.AccentOrange
 import com.foodagent.app.ui.theme.AccentOrangeSoft
 import com.foodagent.app.ui.theme.AccentViolet
@@ -84,6 +88,7 @@ import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
 import com.foodagent.app.ui.theme.PureWhite
+import com.foodagent.app.ui.theme.SurfaceGray100
 import org.json.JSONObject
 import java.util.Locale
 
@@ -91,10 +96,13 @@ private const val MAP_ASSET_ORIGIN = "https://appassets.androidplatform.net"
 private const val MAP_ENTRY_URL = "$MAP_ASSET_ORIGIN/assets/map/index.html"
 private const val MAP_BRIDGE_NAME = "WhereInMapBridge"
 
+private val MapCanvasBg = Color(0xFFF2F1ED)
+private val StripSurfaceBg = Color(0xFFFAF9F6)
+
 /**
  * Pluggable Map Renderer contract.
- * Implemented by [WebViewSpatialMapRenderer] using offline-bundled Leaflet + AMap GCJ-02 tiles
- * inside a zero-SDK WebView (ordered markers + user location, NO route polylines).
+ * Implemented by [WebViewSpatialMapRenderer] using offline-bundled Leaflet + desaturated AMap
+ * GCJ-02 tiles inside a zero-SDK WebView (ordered markers + user location, NO route polylines).
  */
 interface SpatialMapRenderer {
     @Composable
@@ -111,9 +119,9 @@ interface SpatialMapRenderer {
 }
 
 /**
- * Zero-SDK WebView spatial marker map renderer:
- * - Screen 06A: Embedded compact card (218dp WebView, gesture-safe inside LazyColumn, sequence pill strip + footer)
- * - Screen 06B: Full-screen interactive modal (free pan/zoom, category filters, bottom card synced with pins)
+ * Zero-SDK Editorial WebView Spatial Marker Map Renderer:
+ * - Screen 06A: Spacious embedded card (252dp map viewport, gesture-safe, centered number pills, clean footer)
+ * - Screen 06B: Full-screen interactive explorer (desaturated minimalist map, category filter, bottom detail card)
  */
 object WebViewSpatialMapRenderer : SpatialMapRenderer {
 
@@ -158,74 +166,70 @@ object WebViewSpatialMapRenderer : SpatialMapRenderer {
         val hasFood = orderedMarkers.any { SpatialMarkerHelper.normalizeKind(it.kind) != "hotel" }
         val hasHotel = orderedMarkers.any { SpatialMarkerHelper.normalizeKind(it.kind) == "hotel" }
 
-        // Screen 06A: Embedded Inline Map Card
+        // Screen 06A: Editorial Embedded Map Card
         Surface(
             modifier = modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(20.dp),
             color = PureWhite,
-            shadowElevation = 2.dp,
+            shadowElevation = 1.5.dp,
             tonalElevation = 0.dp,
             border = BorderStroke(1.dp, BorderGray)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Header
+                // Spacious Editorial Header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 13.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        modifier = Modifier.weight(1f)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(AccentBlue)
-                        )
                         Text(
                             text = "空间点位分布",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = InkPrimary
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = InkPrimary,
+                            letterSpacing = (-0.2).sp
                         )
                         val countSub = buildString {
-                            append("${orderedMarkers.size} 处候选")
-                            if (userLocationGcj02 != null) append(" · 含我的位置")
+                            append("${orderedMarkers.size} 处候选按序标注")
+                            if (userLocationGcj02 != null) append(" · 已定位我的位置")
                         }
                         Text(
                             text = countSub,
-                            fontSize = 11.sp,
+                            fontSize = 11.5.sp,
                             color = InkMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
 
+                    Spacer(Modifier.width(10.dp))
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(AccentBlueSoft)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(CanvasGray)
+                            .border(1.dp, BorderGray, RoundedCornerShape(10.dp))
                             .clickable { showFullScreen = true }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                            .padding(horizontal = 11.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text(
-                            text = "全屏",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = AccentBlue
-                        )
                         Icon(
                             imageVector = Icons.Outlined.OpenInFull,
                             contentDescription = "全屏查看地图",
-                            tint = AccentBlue,
-                            modifier = Modifier.size(12.dp)
+                            tint = InkPrimary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "全屏地图",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = InkPrimary
                         )
                     }
                 }
@@ -237,20 +241,20 @@ object WebViewSpatialMapRenderer : SpatialMapRenderer {
                         .background(BorderSubtle)
                 )
 
-                // Embedded WebView Map Surface (218dp height, drag disabled so chat scroll stays silky)
+                // Spacious 252dp WebView Map Surface (drag disabled inline so chat scroll stays smooth)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(218.dp)
-                        .background(Color(0xFFEEF2F6))
+                        .height(252.dp)
+                        .background(MapCanvasBg)
                 ) {
                     SpatialWebViewSurface(
                         markers = orderedMarkers,
                         selectedId = currentSelectedId,
                         userLocationGcj02 = userLocationGcj02,
                         interactive = false,
-                        topPaddingPx = 42,
-                        bottomPaddingPx = 28,
+                        topPaddingPx = 48,
+                        bottomPaddingPx = 30,
                         fitAllNonce = fitAllNonce,
                         focusUserNonce = focusUserNonce,
                         panSelectedNonce = panSelectedNonce,
@@ -260,42 +264,42 @@ object WebViewSpatialMapRenderer : SpatialMapRenderer {
                         modifier = Modifier.fillMaxSize()
                     )
 
-                    // Top-left floating legend pill
+                    // Understated Frosted Legend Pill (Top-Left)
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(10.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(PureWhite.copy(alpha = 0.93f))
-                            .border(1.dp, BorderSubtle, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                            .padding(12.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(PureWhite.copy(alpha = 0.94f))
+                            .border(1.dp, BorderGray.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         if (hasFood) LegendDot(color = AccentOrange, label = "美食")
                         if (hasHotel) LegendDot(color = AccentViolet, label = "酒店")
-                        LegendDot(color = AccentBlue, label = "我")
+                        LegendDot(color = AccentBlue, label = "我的位置")
                     }
 
-                    // Bottom-right compact FitAll + LocateMe circular buttons
+                    // Crisp 36dp Circular Map Controls (Bottom-Right)
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         MapCircleAction(
                             icon = Icons.Outlined.CenterFocusStrong,
                             contentDescription = "全览所有点位",
                             tint = InkPrimary,
-                            sizeDp = 32,
+                            sizeDp = 36,
                             onClick = { fitAllNonce += 1 }
                         )
                         MapCircleAction(
                             icon = Icons.Outlined.MyLocation,
                             contentDescription = "定位到我的位置",
                             tint = AccentBlue,
-                            sizeDp = 32,
+                            sizeDp = 36,
                             onClick = {
                                 if (userLocationGcj02 != null) {
                                     focusUserNonce += 1
@@ -308,58 +312,33 @@ object WebViewSpatialMapRenderer : SpatialMapRenderer {
                     }
                 }
 
-                // Horizontal Ordered Sequence Pill Strip
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(BorderSubtle)
+                )
+
+                // Spacious Ordered Sequence Selector Strip (Mathematically Centered Numbers + Clean Names)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFFFAFAFB))
+                        .background(StripSurfaceBg)
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 11.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     orderedMarkers.forEach { marker ->
-                        val isSelected = marker.id == currentSelectedId
-                        val dotColor = markerColor(marker.kind)
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (isSelected) BrandCharcoal else PureWhite)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isSelected) BrandCharcoal else BorderGray,
-                                    shape = RoundedCornerShape(999.dp)
-                                )
-                                .clickable {
-                                    currentSelectedId = marker.id
-                                    panSelectedNonce += 1
-                                }
-                                .padding(horizontal = 9.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .clip(CircleShape)
-                                    .background(dotColor),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = (marker.order ?: 1).toString(),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = PureWhite
-                                )
+                        SequenceSpotChip(
+                            marker = marker,
+                            isSelected = marker.id == currentSelectedId,
+                            elevated = false,
+                            onClick = {
+                                currentSelectedId = marker.id
+                                panSelectedNonce += 1
                             }
-                            Text(
-                                text = marker.name.take(7),
-                                fontSize = 11.5.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (isSelected) PureWhite else InkPrimary,
-                                maxLines = 1
-                            )
-                        }
+                        )
                     }
                 }
 
@@ -370,67 +349,58 @@ object WebViewSpatialMapRenderer : SpatialMapRenderer {
                         .background(BorderSubtle)
                 )
 
-                // Selected Marker Compact Footer
+                // Selected Marker Grand Editorial Footer
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 13.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(markerColor(selectedMarker.kind))
-                                    .padding(horizontal = 5.dp, vertical = 1.dp)
-                            ) {
-                                Text(
-                                    text = "#${selectedMarker.order ?: 1}",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = PureWhite
-                                )
-                            }
+                        CenteredOrderBadge(
+                            order = selectedMarker.order ?: 1,
+                            containerColor = BrandCharcoal,
+                            contentColor = PureWhite,
+                            size = 26.dp,
+                            fontSizeSp = 12f
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = selectedMarker.name,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
+                                text = SpatialMarkerHelper.shortDisplayName(selectedMarker.name, maxChars = 16),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = InkPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        }
-                        val meta = buildList {
-                            SpatialMarkerHelper.formatDistanceFromUser(selectedMarker, userLocationGcj02)?.let { add(it) }
-                            selectedMarker.rating?.let { add("★${String.format(Locale.US, "%.1f", it)}") }
-                            if (selectedMarker.price.isNotBlank()) add(selectedMarker.price)
-                            if (selectedMarker.openingHours.isNotBlank()) add(selectedMarker.openingHours)
-                            if (isEmpty() && selectedMarker.address.isNotBlank()) add(selectedMarker.address)
-                        }.joinToString(" · ")
-                        if (meta.isNotBlank()) {
-                            Text(
-                                text = meta,
-                                fontSize = 11.sp,
-                                color = InkMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            val meta = buildList {
+                                SpatialMarkerHelper.formatDistanceFromUser(selectedMarker, userLocationGcj02)?.let { add(it) }
+                                selectedMarker.rating?.let { add("评分 ${String.format(Locale.US, "%.1f", it)}") }
+                                if (selectedMarker.price.isNotBlank()) add(selectedMarker.price)
+                                if (isEmpty() && selectedMarker.address.isNotBlank()) add(selectedMarker.address)
+                            }.joinToString(" · ")
+                            if (meta.isNotBlank()) {
+                                Text(
+                                    text = meta,
+                                    fontSize = 11.5.sp,
+                                    color = InkMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
 
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(10.dp))
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(AccentBlueSoft)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(BrandCharcoal)
                             .clickable {
                                 ExternalAppLauncher.openAmapMarker(
                                     context = context,
@@ -440,21 +410,21 @@ object WebViewSpatialMapRenderer : SpatialMapRenderer {
                                     address = selectedMarker.address
                                 )
                             }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 13.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Navigation,
                             contentDescription = null,
-                            tint = AccentBlue,
-                            modifier = Modifier.size(12.dp)
+                            tint = PureWhite,
+                            modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = "高德导航",
-                            fontSize = 11.5.sp,
+                            text = "导航",
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = AccentBlue
+                            color = PureWhite
                         )
                     }
                 }
@@ -542,7 +512,7 @@ private fun FullScreenSpatialMapDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFFEEF2F6))
+                .background(MapCanvasBg)
         ) {
             // Interactive Full-Screen WebView Map
             SpatialWebViewSurface(
@@ -550,8 +520,8 @@ private fun FullScreenSpatialMapDialog(
                 selectedId = selectedMarker.id,
                 userLocationGcj02 = userLocationGcj02,
                 interactive = true,
-                topPaddingPx = 124,
-                bottomPaddingPx = 236,
+                topPaddingPx = 128,
+                bottomPaddingPx = 256,
                 fitAllNonce = fitAllNonce,
                 focusUserNonce = focusUserNonce,
                 panSelectedNonce = panSelectedNonce,
@@ -562,27 +532,27 @@ private fun FullScreenSpatialMapDialog(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Floating Top Back Button + Category Filter Capsule
+            // Floating Top Back Button + Architectural Segmented Filter Bar
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 MapCircleAction(
                     icon = Icons.AutoMirrored.Outlined.ArrowBack,
                     contentDescription = "关闭全屏地图",
                     tint = InkPrimary,
-                    sizeDp = 40,
+                    sizeDp = 44,
                     onClick = onDismiss
                 )
 
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = PureWhite.copy(alpha = 0.95f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = PureWhite.copy(alpha = 0.96f),
                     shadowElevation = 4.dp,
                     border = BorderStroke(1.dp, BorderGray)
                 ) {
@@ -616,32 +586,31 @@ private fun FullScreenSpatialMapDialog(
                 }
             }
 
-            // Floating Right-Side Map Controls + Bottom Sequence Strip & Selected Card
+            // Floating Right-Side Controls + Bottom Sequence Strip & Editorial Detail Card
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Map Action Controls aligned to right above bottom card
                 Column(
                     modifier = Modifier.align(Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     MapCircleAction(
                         icon = Icons.Outlined.CenterFocusStrong,
                         contentDescription = "全览全部点位",
                         tint = InkPrimary,
-                        sizeDp = 42,
+                        sizeDp = 44,
                         onClick = { fitAllNonce += 1 }
                     )
                     MapCircleAction(
                         icon = Icons.Outlined.MyLocation,
                         contentDescription = "定位到我的位置",
                         tint = AccentBlue,
-                        sizeDp = 42,
+                        sizeDp = 44,
                         onClick = {
                             if (userLocationGcj02 != null) {
                                 focusUserNonce += 1
@@ -653,60 +622,29 @@ private fun FullScreenSpatialMapDialog(
                     )
                 }
 
-                // Numbered Sequence Switcher Pills
+                // Clean Numbered Sequence Strip
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     visibleMarkers.forEach { marker ->
-                        val isSelected = marker.id == selectedMarker.id
-                        val dotColor = markerColor(marker.kind)
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (isSelected) BrandCharcoal else PureWhite.copy(alpha = 0.96f),
-                            shadowElevation = 3.dp,
-                            border = BorderStroke(1.dp, if (isSelected) BrandCharcoal else BorderGray),
-                            modifier = Modifier.clickable {
+                        SequenceSpotChip(
+                            marker = marker,
+                            isSelected = marker.id == selectedMarker.id,
+                            elevated = true,
+                            onClick = {
                                 selectedId = marker.id
                                 onSelectedChanged(marker.id)
                                 panSelectedNonce += 1
                             }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(17.dp)
-                                        .clip(CircleShape)
-                                        .background(dotColor),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = (marker.order ?: 1).toString(),
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = PureWhite
-                                    )
-                                }
-                                Text(
-                                    text = marker.name.take(8),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isSelected) PureWhite else InkPrimary,
-                                    maxLines = 1
-                                )
-                            }
-                        }
+                        )
                     }
                 }
 
-                // Selected Spot Elevated Pure-White Detail Card
+                // Editorial Elevated Pure-White Detail Card
                 val kindColor = markerColor(selectedMarker.kind)
                 val kindSoftBg = markerSoftBg(selectedMarker.kind)
                 val cleanBadge = selectedMarker.badge.trim().takeUnless {
@@ -714,23 +652,23 @@ private fun FullScreenSpatialMapDialog(
                 }.orEmpty()
                 val kindLabel = when (SpatialMarkerHelper.normalizeKind(selectedMarker.kind)) {
                     "hotel" -> cleanBadge.ifBlank { "酒店候选" }
-                    "landmark" -> cleanBadge.ifBlank { "关键坐标" }
+                    "landmark" -> cleanBadge.ifBlank { "参考坐标" }
                     else -> cleanBadge.ifBlank { "餐饮推荐" }
                 }
                 val distLabel = SpatialMarkerHelper.formatDistanceFromUser(selectedMarker, userLocationGcj02)
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = PureWhite,
-                    shadowElevation = 8.dp,
+                    shadowElevation = 10.dp,
                     border = BorderStroke(1.dp, BorderGray)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -739,34 +677,28 @@ private fun FullScreenSpatialMapDialog(
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
+                                    CenteredOrderBadge(
+                                        order = selectedMarker.order ?: 1,
+                                        containerColor = BrandCharcoal,
+                                        contentColor = PureWhite,
+                                        size = 24.dp,
+                                        fontSizeSp = 11.5f
+                                    )
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(kindColor)
-                                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = "顺位 #${selectedMarker.order ?: 1}",
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = PureWhite
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
+                                            .clip(RoundedCornerShape(6.dp))
                                             .background(kindSoftBg)
-                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
                                     ) {
                                         Text(
                                             text = kindLabel.take(14),
-                                            fontSize = 10.5.sp,
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = kindColor,
                                             maxLines = 1
@@ -775,17 +707,18 @@ private fun FullScreenSpatialMapDialog(
                                     if (distLabel != null) {
                                         Text(
                                             text = distLabel,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = AccentBlue
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = InkSecondary
                                         )
                                     }
                                 }
                                 Text(
                                     text = selectedMarker.name,
-                                    fontSize = 15.sp,
+                                    fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = InkPrimary,
+                                    letterSpacing = (-0.2).sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -793,7 +726,7 @@ private fun FullScreenSpatialMapDialog(
                                 if (subAddr.isNotBlank()) {
                                     Text(
                                         text = subAddr,
-                                        fontSize = 12.sp,
+                                        fontSize = 12.5.sp,
                                         color = InkMuted,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -801,14 +734,15 @@ private fun FullScreenSpatialMapDialog(
                                 }
                             }
 
+                            Spacer(Modifier.width(12.dp))
                             Column(
                                 horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 selectedMarker.rating?.let { r ->
                                     Text(
-                                        text = "★ ${String.format(Locale.US, "%.1f", r)}",
-                                        fontSize = 13.5.sp,
+                                        text = String.format(Locale.US, "%.1f 分", r),
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = InkPrimary
                                     )
@@ -816,9 +750,9 @@ private fun FullScreenSpatialMapDialog(
                                 if (selectedMarker.price.isNotBlank()) {
                                     Text(
                                         text = selectedMarker.price,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = kindColor
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = InkSecondary
                                     )
                                 }
                             }
@@ -837,42 +771,42 @@ private fun FullScreenSpatialMapDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = selectedMarker.openingHours.ifBlank { "点位坐标来自实测核验" },
-                                fontSize = 11.5.sp,
-                                color = InkSecondary,
+                                text = selectedMarker.openingHours.ifBlank { "实测核验坐标" },
+                                fontSize = 12.sp,
+                                color = InkMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
 
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (onTogglePinMarker != null) {
                                     Row(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(if (isPinned) AccentOrangeSoft else CanvasGray)
+                                            .background(if (isPinned) SurfaceGray100 else PureWhite)
                                             .border(
                                                 1.dp,
-                                                if (isPinned) AccentOrange else BorderGray,
+                                                if (isPinned) BrandCharcoal else BorderGray,
                                                 RoundedCornerShape(10.dp)
                                             )
                                             .clickable { onTogglePinMarker(selectedMarker) }
-                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Icon(
                                             imageVector = if (isPinned) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
                                             contentDescription = null,
-                                            tint = if (isPinned) AccentOrange else InkPrimary,
+                                            tint = InkPrimary,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
-                                            text = if (isPinned) "已收藏" else "预选车",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (isPinned) AccentOrange else InkPrimary
+                                            text = if (isPinned) "已收藏" else "收藏",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = InkPrimary
                                         )
                                     }
                                 }
@@ -890,9 +824,9 @@ private fun FullScreenSpatialMapDialog(
                                                 address = selectedMarker.address
                                             )
                                         }
-                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                        .padding(horizontal = 15.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Navigation,
@@ -902,7 +836,7 @@ private fun FullScreenSpatialMapDialog(
                                     )
                                     Text(
                                         text = "高德导航",
-                                        fontSize = 12.sp,
+                                        fontSize = 12.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = PureWhite
                                     )
@@ -912,6 +846,100 @@ private fun FullScreenSpatialMapDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Mathematically dead-center circular sequence badge.
+ * Disables Android's legacy `includeFontPadding` so digits (`1`, `2`, `11`) never sink or clip.
+ */
+@Composable
+private fun CenteredOrderBadge(
+    order: Int,
+    containerColor: Color,
+    contentColor: Color,
+    size: Dp = 22.dp,
+    fontSizeSp: Float = 11f
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(containerColor),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = order.toString(),
+            style = TextStyle(
+                color = contentColor,
+                fontSize = fontSizeSp.sp,
+                lineHeight = fontSizeSp.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both
+                )
+            ),
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+/**
+ * Architectural squircle selector chip for ordered map spots.
+ * Uses clean parenthetical-stripped names and centered tabular sequence numbers.
+ */
+@Composable
+private fun SequenceSpotChip(
+    marker: SpatialMarker,
+    isSelected: Boolean,
+    elevated: Boolean,
+    onClick: () -> Unit
+) {
+    val label = remember(marker.name) {
+        SpatialMarkerHelper.shortDisplayName(marker.name, maxChars = 9)
+    }
+    val kindTint = markerColor(marker.kind)
+    val badgeBg = if (isSelected) PureWhite.copy(alpha = 0.18f) else markerSoftBg(marker.kind)
+    val badgeFg = if (isSelected) PureWhite else kindTint
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (isSelected) BrandCharcoal else PureWhite.copy(alpha = if (elevated) 0.96f else 1f),
+        shadowElevation = if (elevated) 3.dp else 0.dp,
+        border = BorderStroke(1.dp, if (isSelected) BrandCharcoal else BorderGray),
+        modifier = Modifier
+            .height(36.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 8.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            CenteredOrderBadge(
+                order = marker.order ?: 1,
+                containerColor = badgeBg,
+                contentColor = badgeFg,
+                size = 22.dp,
+                fontSizeSp = 11f
+            )
+            Text(
+                text = label,
+                style = TextStyle(
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isSelected) PureWhite else InkPrimary,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }
@@ -955,14 +983,12 @@ private fun SpatialWebViewSurface(
         ).toString()
     }
 
-    // Push complete scene when markers/filter/userLocation change or when WebView finishes loading
     LaunchedEffect(isMapReady, sceneJsonString) {
         val wv = webViewRef ?: return@LaunchedEffect
         if (!isMapReady) return@LaunchedEffect
         wv.evaluateJavascript("window.WhereInMap && window.WhereInMap.setState($sceneJsonString);", null)
     }
 
-    // Update marker highlight when selectedId changes without resetting user's zoom/pan
     LaunchedEffect(isMapReady, selectedId) {
         val wv = webViewRef ?: return@LaunchedEffect
         if (!isMapReady || selectedId == null) return@LaunchedEffect
@@ -970,7 +996,6 @@ private fun SpatialWebViewSurface(
         wv.evaluateJavascript("window.WhereInMap && window.WhereInMap.selectMarker($quotedId, false);", null)
     }
 
-    // Pan smoothly to selected marker when user taps a bottom pill
     LaunchedEffect(panSelectedNonce) {
         if (panSelectedNonce <= 0) return@LaunchedEffect
         val wv = webViewRef ?: return@LaunchedEffect
@@ -979,7 +1004,6 @@ private fun SpatialWebViewSurface(
         wv.evaluateJavascript("window.WhereInMap && window.WhereInMap.selectMarker($quotedId, true);", null)
     }
 
-    // Re-fit all markers when user taps FitAll button
     LaunchedEffect(fitAllNonce) {
         if (fitAllNonce <= 0) return@LaunchedEffect
         val wv = webViewRef ?: return@LaunchedEffect
@@ -987,7 +1011,6 @@ private fun SpatialWebViewSurface(
         wv.evaluateJavascript("window.WhereInMap && window.WhereInMap.fitAll(false);", null)
     }
 
-    // Center camera on user GPS blue dot when user taps LocateMe button
     LaunchedEffect(focusUserNonce) {
         if (focusUserNonce <= 0) return@LaunchedEffect
         val wv = webViewRef ?: return@LaunchedEffect
@@ -1020,7 +1043,7 @@ private fun SpatialWebViewSurface(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
-                setBackgroundColor(android.graphics.Color.parseColor("#EEF2F6"))
+                setBackgroundColor(android.graphics.Color.parseColor("#F2F1ED"))
                 isNestedScrollingEnabled = false
 
                 settings.javaScriptEnabled = true
@@ -1108,7 +1131,7 @@ private fun SpatialWebViewSurface(
 private fun LegendDot(color: Color, label: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Box(
             modifier = Modifier
@@ -1118,7 +1141,7 @@ private fun LegendDot(color: Color, label: String) {
         )
         Text(
             text = label,
-            fontSize = 10.sp,
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.Medium,
             color = InkSecondary
         )
@@ -1138,7 +1161,7 @@ private fun MapCircleAction(
             .size(sizeDp.dp)
             .clickable(onClick = onClick),
         shape = CircleShape,
-        color = PureWhite,
+        color = PureWhite.copy(alpha = 0.96f),
         shadowElevation = 4.dp,
         border = BorderStroke(1.dp, BorderGray)
     ) {
@@ -1147,7 +1170,7 @@ private fun MapCircleAction(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = tint,
-                modifier = Modifier.size((sizeDp * 0.48f).dp)
+                modifier = Modifier.size((sizeDp * 0.46f).dp)
             )
         }
     }
@@ -1161,16 +1184,20 @@ private fun FilterChipPill(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(if (active) BrandCharcoal else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 13.dp, vertical = 7.dp)
     ) {
         Text(
             text = label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (active) PureWhite else InkSecondary
+            style = TextStyle(
+                fontSize = 12.5.sp,
+                lineHeight = 15.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (active) PureWhite else InkSecondary,
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            )
         )
     }
 }
@@ -1183,6 +1210,6 @@ private fun markerColor(kind: String): Color = when (SpatialMarkerHelper.normali
 
 private fun markerSoftBg(kind: String): Color = when (SpatialMarkerHelper.normalizeKind(kind)) {
     "hotel" -> AccentVioletSoft
-    "landmark" -> AccentBlueSoft
+    "landmark" -> Color(0xFFEFF3F8)
     else -> AccentOrangeSoft
 }

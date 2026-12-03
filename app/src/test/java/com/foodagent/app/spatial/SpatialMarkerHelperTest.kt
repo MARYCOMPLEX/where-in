@@ -181,4 +181,15 @@ class SpatialMarkerHelperTest {
         assertFalse("Must not render route polylines", html.contains("L.polyline"))
         assertTrue("Must escape marker text before HTML template insertion", html.contains("escapeHtml"))
     }
+
+    @Test
+    fun shortDisplayName_stripsParentheticalSuffixesAndNeverLeavesDanglingPunctuation() {
+        assertEquals("会宾楼鼓楼店", SpatialMarkerHelper.shortDisplayName("会宾楼鼓楼店(泰州早茶早来泰州)", 9))
+        assertEquals("泰慢·小随园", SpatialMarkerHelper.shortDisplayName("泰慢·小随园·早茶下午茶", 9))
+        assertEquals("草炉烧饼店", SpatialMarkerHelper.shortDisplayName("草炉烧饼店(老街店)", 9))
+        assertEquals("如家·neo酒店", SpatialMarkerHelper.shortDisplayName("如家·neo酒店(泰州老街育才路店)", 9))
+        val clipped = SpatialMarkerHelper.shortDisplayName("老街陈大帅黄桥烧饼总店", 9)
+        assertFalse("Must not end with dangling punctuation: $clipped", clipped.endsWith("(") || clipped.endsWith("·"))
+        assertTrue(clipped.length <= 9)
+    }
 }

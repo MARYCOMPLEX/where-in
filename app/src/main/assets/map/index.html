@@ -12,11 +12,11 @@
       margin: 0;
       padding: 0;
       overflow: hidden;
-      background-color: #EEF2F6;
+      background-color: #F2F1ED;
       background-image:
-        linear-gradient(to right, rgba(148, 163, 184, 0.14) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(148, 163, 184, 0.14) 1px, transparent 1px);
-      background-size: 28px 28px;
+        linear-gradient(to right, rgba(140, 144, 153, 0.11) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(140, 144, 153, 0.11) 1px, transparent 1px);
+      background-size: 32px 32px;
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
       -webkit-tap-highlight-color: transparent;
       user-select: none;
@@ -26,53 +26,60 @@
       background: transparent !important;
     }
 
+    /* Editorial minimalist silver-alabaster filter on AMap raster tiles:
+       tames loud highway yellows & colorful POI noise so architectural pins breathe cleanly. */
+    .leaflet-tile-pane {
+      filter: saturate(0.32) brightness(1.03) contrast(0.95);
+    }
+
     .leaflet-control-attribution {
       font-size: 9px !important;
-      background: rgba(255, 255, 255, 0.72) !important;
-      color: #6B7280 !important;
-      padding: 1px 5px !important;
+      background: rgba(255, 255, 255, 0.78) !important;
+      color: #8C9099 !important;
+      padding: 2px 6px !important;
       border-radius: 6px 0 0 0;
       pointer-events: none;
     }
 
-    /* Ordered Marker Pin */
+    /* Architectural Numbered Marker Pin (No chunky pointers, pure refined geometry) */
     .wi-pin-wrap {
       position: relative;
       display: flex;
       flex-direction: column;
       align-items: center;
       transform: translate(-50%, -100%);
-      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
       pointer-events: auto;
     }
 
     .wi-pin-wrap.selected {
-      transform: translate(-50%, -100%) scale(1.16);
+      transform: translate(-50%, -100%) scale(1.1);
     }
 
     .wi-pin-label {
-      max-width: 112px;
-      padding: 2px 7px;
-      margin-bottom: 3px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.94);
-      border: 1px solid #E5E7EB;
-      color: #1F2937;
-      font-size: 10px;
+      max-width: 124px;
+      padding: 3px 9px;
+      margin-bottom: 5px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid rgba(20, 21, 23, 0.09);
+      color: #1C1E22;
+      font-size: 11px;
       font-weight: 600;
-      line-height: 14px;
+      line-height: 15px;
+      letter-spacing: 0.01em;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+      box-shadow: 0 3px 10px rgba(20, 21, 23, 0.10);
     }
 
     .wi-pin-wrap.selected .wi-pin-label {
-      background: #14181F;
-      border-color: #14181F;
+      background: #17181B;
+      border-color: #17181B;
       color: #FFFFFF;
-      font-weight: 700;
-      box-shadow: 0 3px 10px rgba(20, 24, 31, 0.26);
+      font-weight: 600;
+      box-shadow: 0 6px 16px rgba(20, 21, 23, 0.24);
     }
 
     .wi-pin-wrap.hide-label .wi-pin-label {
@@ -80,45 +87,39 @@
     }
 
     .wi-pin-circle {
-      width: 26px;
-      height: 26px;
+      width: 28px;
+      height: 28px;
       border-radius: 50%;
-      border: 2.2px solid #FFFFFF;
+      border: 2.5px solid #FFFFFF;
       color: #FFFFFF;
       font-size: 12px;
-      font-weight: 800;
+      font-weight: 700;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 3px 8px rgba(15, 23, 42, 0.26);
+      box-shadow: 0 4px 12px rgba(20, 21, 23, 0.22);
     }
 
     .wi-pin-wrap.selected .wi-pin-circle {
-      width: 30px;
-      height: 30px;
-      border-width: 2.6px;
-      font-size: 13px;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.34);
+      width: 34px;
+      height: 34px;
+      border-width: 3px;
+      font-size: 13.5px;
+      background: #17181B !important;
+      box-shadow: 0 0 0 4px rgba(23, 24, 27, 0.16), 0 8px 20px rgba(20, 21, 23, 0.30);
     }
 
-    .wi-pin-stem {
-      width: 0;
-      height: 0;
-      margin-top: -2px;
-      border-left: 5px solid transparent;
-      border-right: 5px solid transparent;
-      border-top: 7px solid currentColor;
-    }
-
-    .wi-pin-shadow {
-      width: 14px;
-      height: 4px;
-      margin-top: -1px;
+    .wi-pin-anchor-dot {
+      width: 5px;
+      height: 5px;
+      margin-top: 2px;
       border-radius: 50%;
-      background: rgba(15, 23, 42, 0.22);
+      background: rgba(23, 24, 27, 0.32);
     }
 
-    /* User Location Blue Pulsing Dot */
+    /* User Location Dot (Refined Steel-Cobalt) */
     .wi-user-wrap {
       position: relative;
       display: flex;
@@ -130,8 +131,8 @@
 
     .wi-user-dot-box {
       position: relative;
-      width: 28px;
-      height: 28px;
+      width: 30px;
+      height: 30px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -139,11 +140,11 @@
 
     .wi-user-pulse {
       position: absolute;
-      width: 26px;
-      height: 26px;
+      width: 28px;
+      height: 28px;
       border-radius: 50%;
-      background: rgba(37, 99, 235, 0.28);
-      animation: wiGpsPulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+      background: rgba(46, 90, 136, 0.26);
+      animation: wiGpsPulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
     }
 
     .wi-user-core {
@@ -151,28 +152,28 @@
       width: 13px;
       height: 13px;
       border-radius: 50%;
-      background: #2563EB;
+      background: #2E5A88;
       border: 2.5px solid #FFFFFF;
-      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.45);
+      box-shadow: 0 2px 10px rgba(46, 90, 136, 0.42);
     }
 
     .wi-user-tag {
       margin-top: 2px;
-      padding: 1px 6px;
-      border-radius: 999px;
-      background: rgba(239, 246, 255, 0.96);
-      border: 1px solid #BFDBFE;
-      color: #1D4ED8;
-      font-size: 9.5px;
-      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid rgba(46, 90, 136, 0.24);
+      color: #2E5A88;
+      font-size: 10px;
+      font-weight: 600;
       line-height: 14px;
       white-space: nowrap;
-      box-shadow: 0 1px 4px rgba(37, 99, 235, 0.16);
+      box-shadow: 0 2px 6px rgba(20, 21, 23, 0.08);
     }
 
     @keyframes wiGpsPulse {
-      0% { transform: scale(0.75); opacity: 0.8; }
-      70% { transform: scale(2.0); opacity: 0; }
+      0% { transform: scale(0.72); opacity: 0.8; }
+      72% { transform: scale(2.0); opacity: 0; }
       100% { transform: scale(2.0); opacity: 0; }
     }
   </style>
@@ -190,7 +191,7 @@
             window.WhereInMapBridge.postMessage(JSON.stringify(payload));
           }
         } catch (_e) {
-          // Ignore when running outside Android WebView bridge
+          // Ignore outside Android WebView bridge
         }
       }
 
@@ -203,11 +204,29 @@
           .replace(/'/g, '&#39;');
       }
 
+      function cleanShortLabel(rawName, precomputedShort) {
+        if (precomputedShort && String(precomputedShort).trim()) {
+          return String(precomputedShort).trim();
+        }
+        var t = String(rawName || '').trim();
+        var stripped = t
+          .replace(/[（(][^）)]*[）)]/g, '')
+          .replace(/[（(].*$/, '')
+          .replace(/[\s·•・\-—_/、，。：:;；|｜(（]+$/, '')
+          .trim();
+        var base = stripped.length >= 2 ? stripped : t;
+        if (base.length <= 9) return base;
+        var clipped = base.slice(0, 8).replace(/[\s·•・\-—_/、，。：:;；|｜(（]+$/, '');
+        return (clipped || base.slice(0, 8)) + '…';
+      }
+
+      // Low-chroma editorial mineral colors:
+      // Food -> Matte Terracotta (#A65A38), Hotel -> Deep Mineral Pine (#2D5B57), Landmark -> Steel Slate (#2E5A88)
       function colorForKind(kind) {
         var k = String(kind || '').toLowerCase();
-        if (k === 'hotel') return '#7C3AED';
-        if (k === 'landmark' || k === 'origin' || k === 'station') return '#2563EB';
-        return '#EA580C';
+        if (k === 'hotel') return '#2D5B57';
+        if (k === 'landmark' || k === 'origin' || k === 'station') return '#2E5A88';
+        return '#A65A38';
       }
 
       function haversineKm(lat1, lng1, lat2, lng2) {
@@ -235,8 +254,6 @@
       });
       map.attributionControl.setPrefix('');
 
-      // Native GCJ-02 AMap raster tiles (no extra JS API key required).
-      // Falls back cleanly to subtle grid background when offline.
       L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', {
         subdomains: ['1', '2', '3', '4'],
         minZoom: 3,
@@ -250,8 +267,8 @@
         selectedId: null,
         userLocation: null,
         interactive: false,
-        topPadding: 36,
-        bottomPadding: 28
+        topPadding: 44,
+        bottomPadding: 30
       };
 
       var markerLayer = L.layerGroup().addTo(map);
@@ -274,19 +291,17 @@
       }
 
       function buildPinIcon(item, isSelected) {
-        var fill = colorForKind(item.kind);
+        var fill = isSelected ? '#17181B' : colorForKind(item.kind);
         var orderText = escapeHtml(item.order != null ? item.order : '');
-        var rawName = String(item.name || '').trim();
-        var shortName = rawName.length > 8 ? rawName.slice(0, 8) + '…' : rawName;
+        var shortName = cleanShortLabel(item.name, item.shortName);
         var labelHtml = shortName
           ? '<div class="wi-pin-label">' + escapeHtml(shortName) + '</div>'
           : '';
         var html =
-          '<div class="wi-pin-wrap' + (isSelected ? ' selected' : '') + '" style="color:' + fill + '">' +
+          '<div class="wi-pin-wrap' + (isSelected ? ' selected' : '') + '">' +
             labelHtml +
             '<div class="wi-pin-circle" style="background:' + fill + '">' + orderText + '</div>' +
-            '<div class="wi-pin-stem"></div>' +
-            '<div class="wi-pin-shadow"></div>' +
+            '<div class="wi-pin-anchor-dot"></div>' +
           '</div>';
         return L.divIcon({
           className: '',
@@ -312,6 +327,63 @@
           iconAnchor: [0, 0]
         });
       }
+
+      var declutterTimer = null;
+      function declutterLabels() {
+        var placedBoxes = [];
+        var ordered = state.markers.slice().sort(function (a, b) {
+          var aSel = a.id === state.selectedId ? 0 : 1;
+          var bSel = b.id === state.selectedId ? 0 : 1;
+          if (aSel !== bSel) return aSel - bSel;
+          return (a.order || 999) - (b.order || 999);
+        });
+
+        for (var i = 0; i < ordered.length; i++) {
+          var item = ordered[i];
+          var m = markerRefs[item.id];
+          if (!m) continue;
+          var el = m.getElement();
+          if (!el) continue;
+          var wrap = el.querySelector('.wi-pin-wrap');
+          if (!wrap) continue;
+
+          var isSelected = item.id === state.selectedId;
+          var pt = map.latLngToContainerPoint([item.lat, item.lng]);
+          var labelStr = cleanShortLabel(item.name, item.shortName);
+          var labelW = Math.min(128, Math.max(58, labelStr.length * 11.5 + 20));
+          var box = {
+            x1: pt.x - labelW / 2 - 6,
+            x2: pt.x + labelW / 2 + 6,
+            y1: pt.y - 60,
+            y2: pt.y - 26
+          };
+
+          var overlaps = false;
+          if (!isSelected) {
+            for (var j = 0; j < placedBoxes.length; j++) {
+              var b = placedBoxes[j];
+              if (box.x1 < b.x2 && box.x2 > b.x1 && box.y1 < b.y2 && box.y2 > b.y1) {
+                overlaps = true;
+                break;
+              }
+            }
+          }
+
+          if (overlaps) {
+            wrap.classList.add('hide-label');
+          } else {
+            wrap.classList.remove('hide-label');
+            placedBoxes.push(box);
+          }
+        }
+      }
+
+      function scheduleLabelDeclutter() {
+        if (declutterTimer) clearTimeout(declutterTimer);
+        declutterTimer = setTimeout(declutterLabels, 40);
+      }
+
+      map.on('zoomend moveend', scheduleLabelDeclutter);
 
       function renderMarkers() {
         markerLayer.clearLayers();
@@ -355,65 +427,6 @@
         scheduleLabelDeclutter();
       }
 
-      // Prevent floating text pills from stacking in dense street clusters (e.g. Old Street).
-      // Selected marker always shows its label; unselected labels hide if overlapping and auto-reappear on zoom-in.
-      var declutterTimer = null;
-      function declutterLabels() {
-        var placedBoxes = [];
-        var ordered = state.markers.slice().sort(function (a, b) {
-          var aSel = a.id === state.selectedId ? 0 : 1;
-          var bSel = b.id === state.selectedId ? 0 : 1;
-          if (aSel !== bSel) return aSel - bSel;
-          return (a.order || 999) - (b.order || 999);
-        });
-
-        for (var i = 0; i < ordered.length; i++) {
-          var item = ordered[i];
-          var m = markerRefs[item.id];
-          if (!m) continue;
-          var el = m.getElement();
-          if (!el) continue;
-          var wrap = el.querySelector('.wi-pin-wrap');
-          if (!wrap) continue;
-
-          var isSelected = item.id === state.selectedId;
-          var pt = map.latLngToContainerPoint([item.lat, item.lng]);
-          var rawName = String(item.name || '').trim();
-          var labelW = Math.min(116, Math.max(54, Math.min(rawName.length, 9) * 11 + 18));
-          var box = {
-            x1: pt.x - labelW / 2 - 4,
-            x2: pt.x + labelW / 2 + 4,
-            y1: pt.y - 54,
-            y2: pt.y - 24
-          };
-
-          var overlaps = false;
-          if (!isSelected) {
-            for (var j = 0; j < placedBoxes.length; j++) {
-              var b = placedBoxes[j];
-              if (box.x1 < b.x2 && box.x2 > b.x1 && box.y1 < b.y2 && box.y2 > b.y1) {
-                overlaps = true;
-                break;
-              }
-            }
-          }
-
-          if (overlaps) {
-            wrap.classList.add('hide-label');
-          } else {
-            wrap.classList.remove('hide-label');
-            placedBoxes.push(box);
-          }
-        }
-      }
-
-      function scheduleLabelDeclutter() {
-        if (declutterTimer) clearTimeout(declutterTimer);
-        declutterTimer = setTimeout(declutterLabels, 40);
-      }
-
-      map.on('zoomend moveend', scheduleLabelDeclutter);
-
       function fitAll(includeFarUser) {
         var pts = [];
         for (var i = 0; i < state.markers.length; i++) {
@@ -431,7 +444,6 @@
           if (pts.length === 0 || includeFarUser) {
             pts.push([uLat, uLng]);
           } else {
-            // Include user dot automatically when within 80 km of the candidate cluster
             var minDist = Infinity;
             for (var j = 0; j < pts.length; j++) {
               var d = haversineKm(uLat, uLng, pts[j][0], pts[j][1]);
@@ -451,8 +463,8 @@
         }
         var bounds = L.latLngBounds(pts);
         map.fitBounds(bounds, {
-          paddingTopLeft: [34, Math.max(36, state.topPadding)],
-          paddingBottomRight: [34, Math.max(28, state.bottomPadding)],
+          paddingTopLeft: [40, Math.max(44, state.topPadding)],
+          paddingBottomRight: [40, Math.max(32, state.bottomPadding)],
           maxZoom: 16,
           animate: false
         });
@@ -472,8 +484,7 @@
         map.invalidateSize(false);
         var targetZoom = Math.max(map.getZoom(), 14);
         var pt = map.project([item.lat, item.lng], targetZoom);
-        // Offset vertical center slightly upward when bottom card is tall
-        var shiftY = Math.max(0, (state.bottomPadding - state.topPadding) * 0.42);
+        var shiftY = Math.max(0, (state.bottomPadding - state.topPadding) * 0.40);
         var shiftedLatLng = map.unproject([pt.x, pt.y + shiftY], targetZoom);
         map.setView(shiftedLatLng, targetZoom, { animate: animate !== false, duration: 0.28 });
       }
@@ -483,7 +494,7 @@
         map.invalidateSize(false);
         var targetZoom = Math.max(map.getZoom(), 14);
         var pt = map.project([state.userLocation.lat, state.userLocation.lng], targetZoom);
-        var shiftY = Math.max(0, (state.bottomPadding - state.topPadding) * 0.42);
+        var shiftY = Math.max(0, (state.bottomPadding - state.topPadding) * 0.40);
         var shiftedLatLng = map.unproject([pt.x, pt.y + shiftY], targetZoom);
         map.setView(shiftedLatLng, targetZoom, { animate: true, duration: 0.3 });
       }

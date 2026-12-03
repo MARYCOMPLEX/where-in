@@ -28,6 +28,47 @@ enum class MapCategoryFilter {
 object SpatialMarkerHelper {
 
     private const val DEDUP_DISTANCE_KM = 0.25
+    private val PAREN_SUFFIX_REGEX = Regex("[（(][^）)]*[）)]")
+    private val UNCLOSED_PAREN_REGEX = Regex("[（(].*$")
+    private val TRAILING_PUNCT_REGEX = Regex("[\\s·•・\\-—_/、，。：:;；|｜(（]+$")
+
+    /**
+     * Produces a clean, dignified display label without dangling parentheses or separators
+     * (e.g. "会宾楼鼓楼店(泰州早茶早来泰州)" -> "会宾楼鼓楼店", "泰慢·小随园·早茶下午茶" -> "泰慢·小随园").
+     */
+    fun shortDisplayName(rawName: String, maxChars: Int = 9): String {
+        val trimmed = rawName.trim()
+        if (trimmed.isEmpty()) return ""
+        val withoutParens = trimmed
+            .replace(PAREN_SUFFIX_REGEX, "")
+            .replace(UNCLOSED_PAREN_REGEX, "")
+            .replace(TRAILING_PUNCT_REGEX, "")
+            .trim()
+        val base = if (withoutParens.length >= 2) withoutParens else trimmed
+        // If still long and separated by middle-dot/dash, prefer leading clean segments
+        val candidate = if (base.length > maxChars && base.contains('·')) {
+            val parts = base.split('·').map { it.trim() }.filter { it.isNotEmpty() }
+            val joined = StringBuilder()
+            for (part in parts) {
+                val next = if (joined.isEmpty()) part else "${joined}·$part"
+                if (next.length <= maxChars || joined.isEmpty()) {
+                    joined.clear()
+                    joined.append(next)
+                } else {
+                    break
+                }
+            }
+            joined.toString()
+        } else {
+            base
+        }
+
+        if (candidate.length <= maxChars) {
+            return candidate.replace(TRAILING_PUNCT_REGEX, "").ifEmpty { candidate }
+        }
+        val clipped = candidate.take(maxChars - 1).replace(TRAILING_PUNCT_REGEX, "")
+        return if (clipped.isNotEmpty()) "${clipped}…" else candidate.take(maxChars)
+    }
 
     fun isValidCoord(lat: Double?, lng: Double?): Boolean {
         if (lat == null || lng == null) return false
@@ -216,6 +257,7 @@ object SpatialMarkerHelper {
                     put("id", m.id)
                     put("order", m.order ?: (idx + 1))
                     put("name", m.name)
+                    put("shortName", shortDisplayName(m.name, maxChars = 9))
                     put("kind", normalizeKind(m.kind))
                     put("lat", m.lat)
                     put("lng", m.lng)
