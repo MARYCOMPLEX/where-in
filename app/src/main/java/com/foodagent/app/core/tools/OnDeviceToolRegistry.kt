@@ -532,9 +532,9 @@ class OnDeviceToolRegistry(
                 val isBg = output.errorCode == "BACKGROUND_WAIT_TIMEOUT"
                 val code = if (isBg) ToolErrorCode.BACKGROUND_WAIT_TIMEOUT else ToolErrorCode.USER_CHALLENGE_TIMEOUT
                 val msg = if (isBg) {
-                    "${platformLabel}采集因应用长时间在后台等待超过 75 秒已超时"
+                    "${platformLabel}后台等待超时"
                 } else {
-                    "${platformLabel}人工验证等待超过 75 秒已超时"
+                    "${platformLabel}人工验证等待超过 120 秒已超时"
                 }
                 buildResult(
                     toolName = toolName,
@@ -740,7 +740,7 @@ class OnDeviceToolRegistry(
         const val AMAP_TIMEOUT_MS = 15_000L
         const val CTRIP_TIMEOUT_MS = 20_000L
         const val LOCAL_TIMEOUT_MS = 5_000L
-        private const val WEBVIEW_OUTER_SAFETY_TIMEOUT_MS = 150_000L
+        private const val WEBVIEW_OUTER_SAFETY_TIMEOUT_MS = 195_000L
 
         const val TTL_AMAP_POI_MS = 7L * 24L * 3600L * 1000L       // 7 days
         const val TTL_AMAP_ROUTE_MS = 6L * 3600L * 1000L           // 6 hours

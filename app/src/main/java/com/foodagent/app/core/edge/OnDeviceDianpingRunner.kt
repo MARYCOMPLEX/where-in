@@ -164,7 +164,7 @@ class OnDeviceDianpingRunner(
             "dianping.shop.search" -> {
                 val kw = optClean(args, "keyword").ifBlank { optClean(args, "shop_name") }
                 if (kw.isEmpty()) return null
-                "https://m.dianping.com/shoplist/search?keyword=${URLEncoder.encode(kw, "UTF-8")}"
+                "https://m.dianping.com/search/keyword/0/0_${URLEncoder.encode(kw, "UTF-8")}"
             }
             "dianping.shop.detail" -> {
                 val shopId = optClean(args, "shop_id").ifBlank { optClean(args, "shopId") }
@@ -314,11 +314,14 @@ class OnDeviceDianpingRunner(
 
     companion object {
         /**
-         * Dual-path strictly read-only Dianping extraction script with 4s SPA polling.
+         * Dual-path strictly read-only single-shot idempotent Dianping probe driven externally
+         * by `IsolatedWebViewEngine`'s Kotlin coroutine ticker (ZERO in-page `setTimeout` loops,
+         * making it 100% immune to Chromium background JS timer clamping).
          * Path 1: Reads public initial state (`__INITIAL_STATE__` / `__NEXT_DATA__` / `_pageData`)
          *         or `<script type="application/ld+json">`, picking ONLY public shop fields and
          *         explicitly excluding personal coupons, member discounts, or account fields.
-         * Path 2: Multi-set DOM CSS selectors fallback.
+         * Path 2: Multi-set DOM CSS selectors fallback; posts `parser_empty: true` ONLY when
+         *         Kotlin sets `window.__FA_FINAL_PROBE = true`.
          * NEVER touches `document.cookie`, `localStorage`, `sessionStorage`, or auth fields!
          */
         fun buildExtractScript(capabilityId: String, callId: String): String {
@@ -330,8 +333,7 @@ class OnDeviceDianpingRunner(
                   var CALL_ID = $quotedCallId;
                   var bridge = window.${IsolatedWebViewEngine.BRIDGE_NAME};
                   if (!bridge || typeof bridge.postMessage !== 'function') return;
-                  var attempts = 0;
-                  var MAX_ATTEMPTS = 10;
+                  var isFinal = !!window.${IsolatedWebViewEngine.FINAL_PROBE_FLAG};
                   function extractStateShops() {
                     var out = [];
                     try {
@@ -404,34 +406,28 @@ class OnDeviceDianpingRunner(
                       };
                     }).filter(function(s) { return s.name.length > 0; });
                   }
-                  function poll() {
-                    try {
-                      attempts += 1;
-                      var text = (document.body && document.body.innerText) ? document.body.innerText : '';
-                      if (text.indexOf('拖动滑块') !== -1 || text.indexOf('安全验证') !== -1 || text.indexOf('请完成验证') !== -1 || location.hostname.indexOf('verify') !== -1) {
-                        bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'challenge_required', reason: '大众点评触发滑块安全验证' }));
-                        return;
-                      }
-                      var shops = extractStateShops();
-                      if (shops.length === 0) shops = extractDomShops();
-                      if (shops.length > 0) {
-                        bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', shops: shops, explicit_empty: false }));
-                        return;
-                      }
-                      var hasEmptyMarker = !!document.querySelector('.empty-list, .no-result, [class*="empty-state"]') ||
-                        text.indexOf('没有找到相关商户') !== -1 || text.indexOf('暂无相关商户') !== -1 || text.indexOf('暂未找到') !== -1;
-                      if (hasEmptyMarker) {
-                        bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', shops: [], explicit_empty: true }));
-                        return;
-                      }
-                      if (attempts < MAX_ATTEMPTS) {
-                        setTimeout(poll, 400);
-                      } else {
-                        bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', shops: [], explicit_empty: false, parser_empty: true }));
-                      }
-                    } catch (e) {}
-                  }
-                  poll();
+                  try {
+                    var text = (document.body && document.body.innerText) ? document.body.innerText : '';
+                    if (text.indexOf('拖动滑块') !== -1 || text.indexOf('安全验证') !== -1 || text.indexOf('请完成验证') !== -1 || location.hostname.indexOf('verify') !== -1) {
+                      bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'challenge_required', reason: '大众点评触发滑块安全验证' }));
+                      return;
+                    }
+                    var shops = extractStateShops();
+                    if (shops.length === 0) shops = extractDomShops();
+                    if (shops.length > 0) {
+                      bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', shops: shops, explicit_empty: false }));
+                      return;
+                    }
+                    var hasEmptyMarker = !!document.querySelector('.empty-list, .no-result, [class*="empty-state"]') ||
+                      text.indexOf('没有找到相关商户') !== -1 || text.indexOf('暂无相关商户') !== -1 || text.indexOf('暂未找到') !== -1;
+                    if (hasEmptyMarker) {
+                      bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', shops: [], explicit_empty: true }));
+                      return;
+                    }
+                    if (isFinal) {
+                      bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', shops: [], explicit_empty: false, parser_empty: true }));
+                    }
+                  } catch (e) {}
                 })();
                 """.trimIndent()
             } else {
@@ -440,8 +436,7 @@ class OnDeviceDianpingRunner(
                   var CALL_ID = $quotedCallId;
                   var bridge = window.${IsolatedWebViewEngine.BRIDGE_NAME};
                   if (!bridge || typeof bridge.postMessage !== 'function') return;
-                  var attempts = 0;
-                  var MAX_ATTEMPTS = 10;
+                  var isFinal = !!window.${IsolatedWebViewEngine.FINAL_PROBE_FLAG};
                   function extractStructuredDetail() {
                     try {
                       var ldNodes = document.querySelectorAll('script[type="application/ld+json"]');
@@ -478,57 +473,51 @@ class OnDeviceDianpingRunner(
                     } catch (_) {}
                     return null;
                   }
-                  function poll() {
-                    try {
-                      attempts += 1;
-                      var text = (document.body && document.body.innerText) ? document.body.innerText : '';
-                      if (text.indexOf('拖动滑块') !== -1 || text.indexOf('安全验证') !== -1 || text.indexOf('请完成验证') !== -1 || location.hostname.indexOf('verify') !== -1) {
-                        bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'challenge_required', reason: '大众点评详情页触发滑块验证' }));
-                        return;
-                      }
-                      var stDetail = extractStructuredDetail() || {};
-                      var nameEl = document.querySelector('h1, .shop-name, .shopName, [class*="shopTitle"]');
-                      var addrEl = document.querySelector('.address, .shop-address, [class*="address"]');
-                      var hoursEl = document.querySelector('.business-hours, [class*="hours"], [class*="openTime"]');
-                      var scoreEl = document.querySelector('.star-score, .shop-score, [class*="scoreNum"]');
-                      var priceEl = document.querySelector('.avg-price, [class*="avgPrice"], [class*="price"]');
-                      var dishEls = Array.from(document.querySelectorAll('.recommend-dish, [class*="dishName"], [class*="dish"]')).slice(0, 6);
-                      var revEls = Array.from(document.querySelectorAll('.review-content, [class*="commentContent"], [class*="reviewText"]')).slice(0, 6);
-                      var name = (stDetail.name || (nameEl ? nameEl.innerText.trim() : '')).slice(0, 120);
-                      if (name.length > 0) {
-                        var payload = {
-                          callId: CALL_ID,
-                          type: 'extraction_result',
-                          shop_id: stDetail.shop_id || '',
-                          name: name,
-                          category: stDetail.category || '',
-                          district: stDetail.district || '',
-                          address: (stDetail.address || (addrEl ? addrEl.innerText.trim() : '')).slice(0, 200),
-                          opening_hours: (stDetail.opening_hours || (hoursEl ? hoursEl.innerText.trim() : '')).slice(0, 120),
-                          avg_price: (stDetail.avg_price || (priceEl ? priceEl.innerText.trim() : '')).slice(0, 40),
-                          tel: stDetail.tel || '',
-                          recommended_dishes: dishEls.map(function(d) { return (d.innerText || '').trim().slice(0, 40); }).filter(Boolean),
-                          snippets: revEls.map(function(r) { return (r.innerText || '').trim().slice(0, 260); }).filter(Boolean),
-                          explicit_empty: false
-                        };
-                        var scoreVal = stDetail.public_rating || (scoreEl ? scoreEl.innerText.trim() : null);
-                        if (scoreVal !== null && scoreVal !== '') payload.public_rating = scoreVal;
-                        bridge.postMessage(JSON.stringify(payload));
-                        return;
-                      }
-                      var hasEmptyMarker = text.indexOf('该商户不存在') !== -1 || text.indexOf('商户已关闭') !== -1 || text.indexOf('已歇业') !== -1;
-                      if (hasEmptyMarker) {
-                        bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', name: '', explicit_empty: true }));
-                        return;
-                      }
-                      if (attempts < MAX_ATTEMPTS) {
-                        setTimeout(poll, 400);
-                      } else {
-                        bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', name: '', explicit_empty: false, parser_empty: true }));
-                      }
-                    } catch (e) {}
-                  }
-                  poll();
+                  try {
+                    var text = (document.body && document.body.innerText) ? document.body.innerText : '';
+                    if (text.indexOf('拖动滑块') !== -1 || text.indexOf('安全验证') !== -1 || text.indexOf('请完成验证') !== -1 || location.hostname.indexOf('verify') !== -1) {
+                      bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'challenge_required', reason: '大众点评详情页触发滑块验证' }));
+                      return;
+                    }
+                    var stDetail = extractStructuredDetail() || {};
+                    var nameEl = document.querySelector('h1, .shop-name, .shopName, [class*="shopTitle"]');
+                    var addrEl = document.querySelector('.address, .shop-address, [class*="address"]');
+                    var hoursEl = document.querySelector('.business-hours, [class*="hours"], [class*="openTime"]');
+                    var scoreEl = document.querySelector('.star-score, .shop-score, [class*="scoreNum"]');
+                    var priceEl = document.querySelector('.avg-price, [class*="avgPrice"], [class*="price"]');
+                    var dishEls = Array.from(document.querySelectorAll('.recommend-dish, [class*="dishName"], [class*="dish"]')).slice(0, 6);
+                    var revEls = Array.from(document.querySelectorAll('.review-content, [class*="commentContent"], [class*="reviewText"]')).slice(0, 6);
+                    var name = (stDetail.name || (nameEl ? nameEl.innerText.trim() : '')).slice(0, 120);
+                    if (name.length > 0) {
+                      var payload = {
+                        callId: CALL_ID,
+                        type: 'extraction_result',
+                        shop_id: stDetail.shop_id || '',
+                        name: name,
+                        category: stDetail.category || '',
+                        district: stDetail.district || '',
+                        address: (stDetail.address || (addrEl ? addrEl.innerText.trim() : '')).slice(0, 200),
+                        opening_hours: (stDetail.opening_hours || (hoursEl ? hoursEl.innerText.trim() : '')).slice(0, 120),
+                        avg_price: (stDetail.avg_price || (priceEl ? priceEl.innerText.trim() : '')).slice(0, 40),
+                        tel: stDetail.tel || '',
+                        recommended_dishes: dishEls.map(function(d) { return (d.innerText || '').trim().slice(0, 40); }).filter(Boolean),
+                        snippets: revEls.map(function(r) { return (r.innerText || '').trim().slice(0, 260); }).filter(Boolean),
+                        explicit_empty: false
+                      };
+                      var scoreVal = stDetail.public_rating || (scoreEl ? scoreEl.innerText.trim() : null);
+                      if (scoreVal !== null && scoreVal !== '') payload.public_rating = scoreVal;
+                      bridge.postMessage(JSON.stringify(payload));
+                      return;
+                    }
+                    var hasEmptyMarker = text.indexOf('该商户不存在') !== -1 || text.indexOf('商户已关闭') !== -1 || text.indexOf('已歇业') !== -1;
+                    if (hasEmptyMarker) {
+                      bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', name: '', explicit_empty: true }));
+                      return;
+                    }
+                    if (isFinal) {
+                      bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', name: '', explicit_empty: false, parser_empty: true }));
+                    }
+                  } catch (e) {}
                 })();
                 """.trimIndent()
             }

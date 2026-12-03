@@ -43,6 +43,9 @@ class OnDeviceAgentEngineTest {
         val started = mutableListOf<Pair<String, String>>()
         val steps = mutableListOf<String>()
         val bgPaused = mutableListOf<String>()
+        val challenges = mutableListOf<Pair<String, String>>()
+        var challengeClearedCount = 0
+        val completedBg = mutableListOf<Pair<String, String>>()
         var finishCount = 0
 
         override fun onTurnStarted(queryTitle: String, stepText: String) {
@@ -55,6 +58,18 @@ class OnDeviceAgentEngineTest {
 
         override fun onWebViewPausedInBackground(platformLabel: String) {
             bgPaused.add(platformLabel)
+        }
+
+        override fun onChallengeNeedsUser(platformLabel: String, reason: String) {
+            challenges.add(platformLabel to reason)
+        }
+
+        override fun onChallengeCleared() {
+            challengeClearedCount++
+        }
+
+        override fun onTurnCompletedInBackground(queryTitle: String, summary: String) {
+            completedBg.add(queryTitle to summary)
         }
 
         override fun onTurnFinished() {
@@ -491,5 +506,62 @@ class OnDeviceAgentEngineTest {
         )
         val warnDiag = warnEngine.probeLlm(AppConfig())
         assertEquals(DiagnosticStatus.WARN, warnDiag.status)
+    }
+
+    @Test
+    fun `human challenge triggers attention alert and completed turn fires background completion notice`() = runBlocking {
+        val notifier = RecordingNotifier()
+        val llm = ScriptedLlmClient(
+            turns = listOf(
+                { _, _, _ ->
+                    LlmStreamResponse(
+                        content = "",
+                        toolCalls = listOf(LlmToolCall("tc_xhs", "xhs_notes_search", """{"keyword":"扬州早茶"}""")),
+                        usage = LlmUsage(promptTokens = 400, completionTokens = 20)
+                    )
+                },
+                { _, onContent, _ ->
+                    val text = "扬州早茶首推趣园茶社。"
+                    onContent(text)
+                    LlmStreamResponse(content = text, usage = LlmUsage(promptTokens = 600, completionTokens = 30))
+                }
+            )
+        )
+        val tools = FakeToolExecutor { inv, ctx ->
+            ctx.onProgress(ToolProgressEvent.AwaitingHumanChallenge("xhs", "小红书", "小红书需要登录或滑块验证"))
+            ctx.onProgress(ToolProgressEvent.ResumedFromWait("xhs", "小红书"))
+            ToolExecutionResult(
+                toolName = inv.toolName,
+                status = ToolStatus.OK_WITH_DATA,
+                pausedWaitMs = 3_000L,
+                factPayload = JSONObject().put(
+                    "notes",
+                    JSONArray().put(JSONObject().put("note_id", "n1").put("title", "趣园茶社实测"))
+                )
+            )
+        }
+
+        val engine = OnDeviceAgentEngine(
+            llmClient = llm,
+            toolExecutor = tools,
+            foregroundNotifier = notifier
+        )
+        val outcome = engine.runTurn(
+            request = AgentTurnRequest(
+                sessionId = "sess_bg_notify",
+                query = "扬州早茶推荐",
+                config = AppConfig(),
+                history = emptyList()
+            ),
+            onFrame = {}
+        )
+
+        assertTrue(outcome.completed)
+        assertEquals(listOf("小红书" to "小红书需要登录或滑块验证"), notifier.challenges)
+        assertEquals(1, notifier.challengeClearedCount)
+        assertEquals(1, notifier.completedBg.size)
+        assertEquals("扬州早茶推荐", notifier.completedBg[0].first)
+        assertTrue(notifier.completedBg[0].second.contains("趣园茶社"))
+        assertEquals(1, notifier.finishCount)
     }
 }

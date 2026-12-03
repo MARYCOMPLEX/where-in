@@ -243,7 +243,7 @@ class OnDeviceXhsRunner(
             "xhs.notes.search" -> {
                 val kw = optClean(args, "keyword").ifBlank { optClean(args, "query") }
                 if (kw.isEmpty()) return null
-                "https://www.xiaohongshu.com/search_result?keyword=${URLEncoder.encode(kw, "UTF-8")}&source=web_search_result_notes"
+                "https://www.xiaohongshu.com/search_result/?keyword=${URLEncoder.encode(kw, "UTF-8")}&source=web_search_result_notes"
             }
             "xhs.comments.search" -> {
                 val noteId = optClean(args, "note_id").ifBlank { optClean(args, "noteId") }
@@ -355,10 +355,13 @@ class OnDeviceXhsRunner(
 
     companion object {
         /**
-         * Dual-path strictly read-only extraction script with bounded 4s SPA hydration polling.
+         * Dual-path strictly read-only single-shot idempotent extraction probe driven externally
+         * by `IsolatedWebViewEngine`'s Kotlin coroutine ticker (ZERO in-page `setTimeout` loops,
+         * making it 100% immune to Chromium background JS timer clamping).
          * Path 1: Reads already-rendered public state (`window.__INITIAL_STATE__` / JSON-LD)
          *         whitelisting ONLY public note/comment display fields.
-         * Path 2: Falls back to multi-set DOM CSS selectors across 10 x 400ms polls.
+         * Path 2: Falls back to multi-set DOM CSS selectors; posts `parser_empty: true` ONLY when
+         *         Kotlin sets `window.__FA_FINAL_PROBE = true`.
          * NEVER touches `document.cookie`, `localStorage`, `sessionStorage`, or auth fields!
          */
         fun buildExtractScript(capabilityId: String, callId: String): String {
@@ -370,8 +373,7 @@ class OnDeviceXhsRunner(
                   var CALL_ID = $quotedCallId;
                   var bridge = window.${IsolatedWebViewEngine.BRIDGE_NAME};
                   if (!bridge || typeof bridge.postMessage !== 'function') return;
-                  var attempts = 0;
-                  var MAX_ATTEMPTS = 10;
+                  var isFinal = !!window.${IsolatedWebViewEngine.FINAL_PROBE_FLAG};
                   function unwrap(v) {
                     if (!v || typeof v !== 'object') return v;
                     return v._rawValue !== undefined ? v._rawValue : (v.value !== undefined && Object.keys(v).length <= 3 ? v.value : v);
@@ -457,36 +459,32 @@ class OnDeviceXhsRunner(
                       };
                     }).filter(function(n) { return n.title.length > 0; });
                   }
-                  function poll() {
-                    try {
-                      attempts += 1;
-                      var bodyText = (document.body && document.body.innerText) ? document.body.innerText : '';
-                      var needAuth = !!document.querySelector('.login-container, .captcha-container, [class*="captcha"]') ||
-                        bodyText.indexOf('登录后查看') !== -1 || bodyText.indexOf('安全验证') !== -1 || bodyText.indexOf('请完成验证') !== -1;
-                      if (needAuth) {
-                        bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'challenge_required', reason: '小红书需要登录或完成滑块验证' }));
-                        return;
-                      }
-                      var notes = extractFromInitialState();
-                      if (notes.length === 0) notes = extractFromDom();
-                      if (notes.length > 0) {
-                        bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', notes: notes, explicit_empty: false }));
-                        return;
-                      }
-                      var hasEmptyMarker = !!document.querySelector('.empty-container, .no-result, [class*="empty-state"]') ||
-                        bodyText.indexOf('没有找到相关笔记') !== -1 || bodyText.indexOf('暂无相关内容') !== -1 || bodyText.indexOf('换个关键词试试') !== -1;
-                      if (hasEmptyMarker) {
-                        bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', notes: [], explicit_empty: true }));
-                        return;
-                      }
-                      if (attempts < MAX_ATTEMPTS) {
-                        setTimeout(poll, 400);
-                      } else {
-                        bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', notes: [], explicit_empty: false, parser_empty: true }));
-                      }
-                    } catch (e) {}
-                  }
-                  poll();
+                  try {
+                    var bodyText = (document.body && document.body.innerText) ? document.body.innerText : '';
+                    var needAuth = !!document.querySelector('.login-container, .login-modal, [class*="login-modal"], .qrcode-img, .captcha-container, [class*="captcha"]') ||
+                      bodyText.indexOf('登录后查看') !== -1 || bodyText.indexOf('登录后搜索') !== -1 ||
+                      bodyText.indexOf('扫码登录') !== -1 || bodyText.indexOf('手机号登录') !== -1 ||
+                      bodyText.indexOf('安全验证') !== -1 || bodyText.indexOf('请完成验证') !== -1;
+                    if (needAuth) {
+                      bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'challenge_required', reason: '小红书需要登录或完成滑块验证' }));
+                      return;
+                    }
+                    var notes = extractFromInitialState();
+                    if (notes.length === 0) notes = extractFromDom();
+                    if (notes.length > 0) {
+                      bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', notes: notes, explicit_empty: false }));
+                      return;
+                    }
+                    var hasEmptyMarker = !!document.querySelector('.empty-container, .no-result, [class*="empty-state"]') ||
+                      bodyText.indexOf('没有找到相关笔记') !== -1 || bodyText.indexOf('暂无相关内容') !== -1 || bodyText.indexOf('换个关键词试试') !== -1;
+                    if (hasEmptyMarker) {
+                      bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', notes: [], explicit_empty: true }));
+                      return;
+                    }
+                    if (isFinal) {
+                      bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', notes: [], explicit_empty: false, parser_empty: true }));
+                    }
+                  } catch (e) {}
                 })();
                 """.trimIndent()
             } else {
@@ -495,8 +493,7 @@ class OnDeviceXhsRunner(
                   var CALL_ID = $quotedCallId;
                   var bridge = window.${IsolatedWebViewEngine.BRIDGE_NAME};
                   if (!bridge || typeof bridge.postMessage !== 'function') return;
-                  var attempts = 0;
-                  var MAX_ATTEMPTS = 10;
+                  var isFinal = !!window.${IsolatedWebViewEngine.FINAL_PROBE_FLAG};
                   function unwrap(v) {
                     if (!v || typeof v !== 'object') return v;
                     return v._rawValue !== undefined ? v._rawValue : (v.value !== undefined && Object.keys(v).length <= 3 ? v.value : v);
@@ -541,36 +538,31 @@ class OnDeviceXhsRunner(
                       };
                     }).filter(function(c) { return c.content.length > 0; });
                   }
-                  function poll() {
-                    try {
-                      attempts += 1;
-                      var bodyText = (document.body && document.body.innerText) ? document.body.innerText : '';
-                      var needAuth = !!document.querySelector('.login-container, .captcha-container, [class*="captcha"]') ||
-                        bodyText.indexOf('登录后查看') !== -1 || bodyText.indexOf('安全验证') !== -1;
-                      if (needAuth) {
-                        bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'challenge_required', reason: '小红书评论区需要登录或安全验证' }));
-                        return;
-                      }
-                      var comments = extractCommentsFromState();
-                      if (comments.length === 0) comments = extractCommentsFromDom();
-                      if (comments.length > 0) {
-                        bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', comments: comments, explicit_empty: false }));
-                        return;
-                      }
-                      var hasEmptyMarker = !!document.querySelector('.no-comments, .empty-container, [class*="no-comment"]') ||
-                        bodyText.indexOf('还没有评论') !== -1 || bodyText.indexOf('暂无评论') !== -1 || bodyText.indexOf('抢沙发') !== -1;
-                      if (hasEmptyMarker) {
-                        bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', comments: [], explicit_empty: true }));
-                        return;
-                      }
-                      if (attempts < MAX_ATTEMPTS) {
-                        setTimeout(poll, 400);
-                      } else {
-                        bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', comments: [], explicit_empty: false, parser_empty: true }));
-                      }
-                    } catch (e) {}
-                  }
-                  poll();
+                  try {
+                    var bodyText = (document.body && document.body.innerText) ? document.body.innerText : '';
+                    var needAuth = !!document.querySelector('.login-container, .login-modal, [class*="login-modal"], .qrcode-img, .captcha-container, [class*="captcha"]') ||
+                      bodyText.indexOf('登录后查看') !== -1 || bodyText.indexOf('扫码登录') !== -1 ||
+                      bodyText.indexOf('手机号登录') !== -1 || bodyText.indexOf('安全验证') !== -1;
+                    if (needAuth) {
+                      bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'challenge_required', reason: '小红书评论区需要登录或安全验证' }));
+                      return;
+                    }
+                    var comments = extractCommentsFromState();
+                    if (comments.length === 0) comments = extractCommentsFromDom();
+                    if (comments.length > 0) {
+                      bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', comments: comments, explicit_empty: false }));
+                      return;
+                    }
+                    var hasEmptyMarker = !!document.querySelector('.no-comments, .empty-container, [class*="no-comment"]') ||
+                      bodyText.indexOf('还没有评论') !== -1 || bodyText.indexOf('暂无评论') !== -1 || bodyText.indexOf('抢沙发') !== -1;
+                    if (hasEmptyMarker) {
+                      bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', comments: [], explicit_empty: true }));
+                      return;
+                    }
+                    if (isFinal) {
+                      bridge.postMessage(JSON.stringify({ callId: CALL_ID, type: 'extraction_result', comments: [], explicit_empty: false, parser_empty: true }));
+                    }
+                  } catch (e) {}
                 })();
                 """.trimIndent()
             }

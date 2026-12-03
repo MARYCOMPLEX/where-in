@@ -1,6 +1,7 @@
 package com.foodagent.app.edge
 
 import com.foodagent.app.core.edge.EdgeExecutionCallbacks
+import com.foodagent.app.core.edge.IsolatedWebViewEngine
 import com.foodagent.app.core.edge.OnDeviceDianpingRunner
 import com.foodagent.app.core.edge.OnDeviceXhsRunner
 import com.foodagent.app.core.edge.PlatformGentleRateLimiter
@@ -73,7 +74,10 @@ class EdgeMcpM2Test {
         val dpGuard = WebMessageOriginGuard.forPlatform("dianping")
         assertTrue(dpGuard.shouldSuspendBridgeForUrl("https://verify.meituan.com/v2/web/general_page"))
         assertTrue(dpGuard.shouldSuspendBridgeForUrl("https://passport.meituan.com/account/unitivelogin"))
+        assertTrue(dpGuard.shouldSuspendBridgeForUrl("https://mlogin.dianping.com/mlogin/smslogin?redir=test"))
         assertTrue(WebMessageOriginGuard.isChallengeUrl("dianping", "https://verify.meituan.com/v2/web/general_page"))
+        assertTrue(WebMessageOriginGuard.isChallengeUrl("dianping", "https://mlogin.dianping.com/mlogin/smslogin?redir=test"))
+        assertTrue(WebMessageOriginGuard.isChallengeUrl("xhs", "https://www.xiaohongshu.com/website-login/captcha"))
 
         assertFalse(dpGuard.shouldSuspendBridgeForUrl("https://m.dianping.com/shop/123456"))
         assertFalse(dpGuard.shouldSuspendBridgeForUrl("https://www.dianping.com/shop/123456"))
@@ -270,5 +274,38 @@ class EdgeMcpM2Test {
         assertEquals("error", leakOut.resultStatus)
         assertEquals("BLOCKED_FORBIDDEN_CREDENTIAL_dper", leakOut.errorCode)
         assertFalse(leakOut.payload.toString().contains("secret_dianping_token"))
+    }
+
+    @Test
+    fun extractionScripts_areSingleShotBackgroundSafeProbesWithoutInPageTimersOrCredentialAccess() {
+        val scripts = listOf(
+            OnDeviceXhsRunner.buildExtractScript("xhs_notes_search", "call_xhs_search"),
+            OnDeviceXhsRunner.buildExtractScript("xhs_note_comments", "call_xhs_comments"),
+            OnDeviceDianpingRunner.buildExtractScript("dianping_shop_search", "call_dp_search"),
+            OnDeviceDianpingRunner.buildExtractScript("dianping_shop_detail", "call_dp_detail")
+        )
+
+        scripts.forEach { js ->
+            assertFalse("In-page setTimeout must not exist (Kotlin coroutine drives polling)", js.contains("setTimeout"))
+            assertFalse("In-page setInterval must not exist", js.contains("setInterval"))
+            assertTrue("Must honor Kotlin final-probe flag", js.contains(IsolatedWebViewEngine.FINAL_PROBE_FLAG))
+            assertTrue("Must emit honest parser_empty on final empty probe", js.contains("parser_empty"))
+            assertFalse("Must never access document.cookie", js.contains("document.cookie"))
+            assertFalse("Must never access localStorage", js.contains("localStorage"))
+            assertFalse("Must never access sessionStorage", js.contains("sessionStorage"))
+        }
+
+        val wrappedFinal = IsolatedWebViewEngine.wrapProbeInvocation(scripts[0], isFinalProbe = true)
+        assertTrue(wrappedFinal.startsWith("window.${IsolatedWebViewEngine.FINAL_PROBE_FLAG}=true;\n"))
+        assertTrue(wrappedFinal.contains("call_xhs_search"))
+
+        assertEquals(
+            "https://www.xiaohongshu.com/search_result/?keyword=test",
+            IsolatedWebViewEngine.upgradeHttpToHttps("http://www.xiaohongshu.com/search_result/?keyword=test")
+        )
+        assertEquals(
+            "https://m.dianping.com/search/keyword/0/0_test",
+            IsolatedWebViewEngine.upgradeHttpToHttps("https://m.dianping.com/search/keyword/0/0_test")
+        )
     }
 }

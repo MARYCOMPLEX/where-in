@@ -2,6 +2,20 @@
 
 All notable changes to **Where-In（食途纯移动端）** are documented in this file.
 
+## [1.2.0] - 2026-12-03
+
+### 重磅升级：小红书 / 大众点评全链路真后台持续采集 + 低饱和杂志美学改版
+
+- **彻底移除前台挂起锁，实现真后台持续采集**：
+  - 移除 `IsolatedWebViewEngine` 人工后台阻塞逻辑，切到微信、按 Home 键或锁屏后，小红书与大众点评 WebView 均在后台静默持续采集不中断。
+  - 引入 `BackgroundCapableWebView`（重写窗口/视图可见性回调保持 Blink `visibilityState='visible'`）+ `setRendererPriorityPolicy(RENDERER_PRIORITY_IMPORTANT, false)`，防止 Android 在后台降级/冻结 Chromium 渲染进程。
+  - 将小红书与大众点评提取脚本改造为**零 `setTimeout` 单次幂等探针**，改由 `AgentForegroundService` 内的 Kotlin 协程外部定时驱动（免疫 Chromium 后台 JS 定时器限频与第三方埋点拖慢 `onPageFinished`）。
+  - `AgentForegroundService` 新增 15 分钟硬上限 `PARTIAL_WAKE_LOCK` 及高优双通道提醒：后台静默完成后推送「食途调研已完成」通知；仅在平台真实触发滑块/登录验证时才提醒返回处理，并在设置页提供「一键加入电池白名单」入口适配国产 ROM。
+  - 修复小红书 WebView 在移动端默认 UA 下被跳回「Open in App」落地页及无斜杠路径 301 降级 HTTP 触发 `ERR_CLEARTEXT_NOT_PERMITTED` 的问题（改为桌面 Chrome UA + 标准尾部斜杠 + 主框架 `http://` 自动原地升级 `https://`），并更新大众点评有效搜索 URL 与 `mlogin.dianping.com` 移动端登录域识别。
+- **低饱和高级杂志色系与地图细节精修**：
+  - 全站切换至低饱和杂志风暖石白画布（`#F6F6F3`）+ 纯白悬浮卡（`#FFFFFF`）+ 曜石黑主色（`#17181B`）+ 哑光陶土棕（`#A65A38`）/ 深矿石松绿（`#2D5B57`）/ 钢蓝（`#2E5A88`），高德底图瓦片降饱和度滤镜防抢眼。
+  - 修复序号圆标基线裁切问题，优化高德括号分店名智能截断展示。
+
 ## [1.1.0] - 2026-12-03
 
 ### 新增：零 SDK 纯 WebView 空间点位地图（有序 Marker + 我的位置）

@@ -74,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -465,6 +466,7 @@ fun ChatScreen(viewModel: ChatViewModel) {
     }
 
     if (showSettingsSheet) {
+        val hostContext = LocalContext.current
         SettingsBottomSheet(
             config = uiState.config,
             hasLlmApiKey = uiState.hasLlmApiKey,
@@ -472,6 +474,7 @@ fun ChatScreen(viewModel: ChatViewModel) {
             hasAmapApiKey = uiState.hasAmapApiKey,
             amapApiKeyMasked = uiState.amapApiKeyMasked,
             isKeyStorePersistentEncrypted = uiState.isKeyStorePersistentEncrypted,
+            isIgnoringBatteryOptimizations = uiState.isIgnoringBatteryOptimizations,
             xhsLoginState = uiState.xhsLoginState,
             dianpingLoginState = uiState.dianpingLoginState,
             diagnostics = uiState.diagnostics,
@@ -502,6 +505,9 @@ fun ChatScreen(viewModel: ChatViewModel) {
             onOpenPlatformAuthSheet = { platform ->
                 showSettingsSheet = false
                 viewModel.openPlatformChallengePreview(platform)
+            },
+            onRequestIgnoreBatteryOptimizations = {
+                viewModel.openBatteryOptimizationSettings(hostContext)
             },
             onRunDiagnostics = { viewModel.runAllDiagnostics() },
             onClearToolCache = { viewModel.clearToolCache() },

@@ -487,6 +487,7 @@ fun SettingsBottomSheet(
     hasAmapApiKey: Boolean,
     amapApiKeyMasked: String,
     isKeyStorePersistentEncrypted: Boolean,
+    isIgnoringBatteryOptimizations: Boolean,
     xhsLoginState: PlatformLoginState,
     dianpingLoginState: PlatformLoginState,
     diagnostics: List<DiagnosticItem>,
@@ -502,6 +503,7 @@ fun SettingsBottomSheet(
     onToggleAmap: (Boolean) -> Unit,
     onToggleAttachGps: (Boolean) -> Unit,
     onOpenPlatformAuthSheet: (String) -> Unit,
+    onRequestIgnoreBatteryOptimizations: () -> Unit,
     onRunDiagnostics: () -> Unit,
     onClearToolCache: () -> Unit,
     onClearAllCaches: () -> Unit,
@@ -628,8 +630,8 @@ fun SettingsBottomSheet(
             // Section 1: Core Data Sources (First-Class Citizens: XHS & Dianping)
             // =================================================================
             SectionHeader(
-                title = "核心数据源（一等公民 · 默认开启）",
-                subtitle = "小红书与大众点评默认开启，是探店真实口碑与避坑证据的核心来源；登录态与 Cookie 仅存本机隔离 WebView 沙箱，绝不外泄。"
+                title = "核心数据源（一等公民 · 支持后台持续采集）",
+                subtitle = "小红书与大众点评默认开启，切后台、切微信或锁屏均自动持续采集不挂起；仅在平台触发滑块/登录验证时通知提醒，Cookie 仅存本机沙箱。"
             )
 
             FirstClassPlatformCard(
@@ -656,6 +658,11 @@ fun SettingsBottomSheet(
                     onToggleDianping(it)
                 },
                 onOpenAuth = { onOpenPlatformAuthSheet("dianping") }
+            )
+
+            BackgroundKeepAliveCard(
+                isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
+                onRequestExemption = onRequestIgnoreBatteryOptimizations
             )
 
             Row(
@@ -1141,6 +1148,80 @@ private fun SectionHeader(title: String, subtitle: String) {
             color = InkMuted,
             lineHeight = 16.sp
         )
+    }
+}
+
+@Composable
+private fun BackgroundKeepAliveCard(
+    isIgnoringBatteryOptimizations: Boolean,
+    onRequestExemption: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(CanvasGray)
+            .border(1.dp, BorderGray, RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "后台持续采集保活",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = InkPrimary
+            )
+            val badgeBg = if (isIgnoringBatteryOptimizations) AccentGreenSoft else AccentAmberSoft
+            val badgeFg = if (isIgnoringBatteryOptimizations) AccentGreen else AccentAmber
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(badgeBg)
+                    .padding(horizontal = 9.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = if (isIgnoringBatteryOptimizations) "已开启电池白名单" else "建议开启白名单",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = badgeFg
+                )
+            }
+        }
+        Text(
+            text = "已内置前台服务 + CPU 唤醒锁 + 高优 WebView 渲染策略，切微信或锁屏不中断小红书/点评采集。国产系统（小米/华为/OPPO/vivo）建议加入电池白名单防系统误杀。",
+            fontSize = 11.sp,
+            color = InkMuted,
+            lineHeight = 16.sp
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (isIgnoringBatteryOptimizations) PureWhite else BrandCharcoal)
+                    .border(
+                        1.dp,
+                        if (isIgnoringBatteryOptimizations) BorderGray else BrandCharcoal,
+                        RoundedCornerShape(999.dp)
+                    )
+                    .clickable(onClick = onRequestExemption)
+                    .padding(horizontal = 11.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = if (isIgnoringBatteryOptimizations) "查看系统电池策略" else "一键加入电池白名单",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isIgnoringBatteryOptimizations) InkPrimary else PureWhite
+                )
+            }
+        }
     }
 }
 

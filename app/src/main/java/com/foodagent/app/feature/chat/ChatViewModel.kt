@@ -4,19 +4,24 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.foodagent.app.core.agent.AgentForegroundNotifier
 import com.foodagent.app.core.agent.AgentForegroundService
 import com.foodagent.app.core.agent.AgentTurnRequest
+import com.foodagent.app.core.agent.AndroidAgentForegroundNotifier
 import com.foodagent.app.core.agent.DiagnosticReportStore
 import com.foodagent.app.core.agent.OnDeviceAgentEngine
 import com.foodagent.app.core.agent.OpenAiCompatibleLlmClient
@@ -74,6 +79,7 @@ data class ChatUiState(
     val hasAmapApiKey: Boolean = false,
     val amapApiKeyMasked: String = "未配置",
     val isKeyStorePersistentEncrypted: Boolean = true,
+    val isIgnoringBatteryOptimizations: Boolean = false,
     val xhsLoginState: PlatformLoginState = PlatformLoginState(
         platform = "xhs",
         hasSessionCookies = false,
@@ -129,45 +135,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val llmClient = OpenAiCompatibleLlmClient(secretKeyStore = secretKeyStore)
     private val diagnosticStore = DiagnosticReportStore(secretRedactor = { secretKeyStore.redact(it) })
 
-    private val foregroundNotifier = object : AgentForegroundNotifier {
-        override fun onTurnStarted(queryTitle: String, stepText: String) {
-            runCatching {
-                AgentForegroundService.start(
-                    context = appContext,
-                    stepTitle = stepText.ifBlank { "食途正在端侧调研" },
-                    stepDetail = queryTitle
-                )
-            }
-        }
-
-        override fun onStepUpdated(stepText: String) {
-            runCatching {
-                AgentForegroundService.updateProgress(
-                    context = appContext,
-                    stepTitle = "食途正在端侧调研",
-                    stepDetail = stepText,
-                    needsReturnToApp = false
-                )
-            }
-        }
-
-        override fun onWebViewPausedInBackground(platformLabel: String) {
-            runCatching {
-                AgentForegroundService.updateProgress(
-                    context = appContext,
-                    stepTitle = "需要回到食途继续采集$platformLabel",
-                    stepDetail = "点击通知返回应用后自动续跑",
-                    needsReturnToApp = true
-                )
-            }
-        }
-
-        override fun onTurnFinished() {
-            runCatching {
-                AgentForegroundService.stop(appContext)
-            }
-        }
-    }
+    private val foregroundNotifier: AgentForegroundNotifier = AndroidAgentForegroundNotifier(
+        context = appContext,
+        isAppInForegroundProvider = { webViewEngine.isAppInForeground.value }
+    )
 
     private val agentEngine = OnDeviceAgentEngine(
         llmClient = llmClient,
@@ -195,11 +166,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         AgentForegroundService.onStopRequested = {
             stopStreaming()
         }
-        webViewEngine.setOnBackgroundSuspendedListener { _, platformLabel ->
-            if (!_uiState.value.isStreaming) {
-                foregroundNotifier.onWebViewPausedInBackground(platformLabel)
-            }
-        }
 
         viewModelScope.launch {
             val loadedConfig = repo.loadConfig()
@@ -208,6 +174,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             val stats = withContext(Dispatchers.IO) { agentDb.getCacheStats() }
             val xhsState = toolRegistry.checkWebViewLoginState("xhs")
             val dpState = toolRegistry.checkWebViewLoginState("dianping")
+            val ignoringBattery = isIgnoringBatteryOptimizations()
 
             _uiState.update {
                 it.copy(
@@ -218,6 +185,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     hasAmapApiKey = secretKeyStore.hasAmapApiKey(),
                     amapApiKeyMasked = secretKeyStore.maskForUiDisplay(secretKeyStore.getAmapApiKey()),
                     isKeyStorePersistentEncrypted = secretKeyStore.isPersistentEncrypted,
+                    isIgnoringBatteryOptimizations = ignoringBattery,
                     xhsLoginState = xhsState,
                     dianpingLoginState = dpState,
                     cacheStats = stats,
@@ -232,7 +200,48 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun onAppForegroundChanged(isForeground: Boolean) {
         webViewEngine.setAppForeground(isForeground)
         if (isForeground) {
+            AgentForegroundService.clearAttentionNotifications(appContext)
             refreshPlatformLoginStates()
+            _uiState.update { it.copy(isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations()) }
+        }
+    }
+
+    fun isIgnoringBatteryOptimizations(): Boolean {
+        val pm = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        return runCatching { pm.isIgnoringBatteryOptimizations(appContext.packageName) }.getOrDefault(false)
+    }
+
+    @SuppressLint("BatteryLife")
+    fun openBatteryOptimizationSettings(hostContext: Context) {
+        val pkgUri = Uri.parse("package:${appContext.packageName}")
+        val directIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri).apply {
+            if (hostContext !is android.app.Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        val openedDirect = runCatching {
+            hostContext.startActivity(directIntent)
+            true
+        }.getOrDefault(false)
+
+        if (!openedDirect) {
+            val listIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                if (hostContext !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            val openedList = runCatching {
+                hostContext.startActivity(listIntent)
+                true
+            }.getOrDefault(false)
+            if (!openedList) {
+                val appDetailIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri).apply {
+                    if (hostContext !is android.app.Activity) {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                }
+                runCatching { hostContext.startActivity(appDetailIntent) }
+            }
         }
     }
 
@@ -241,6 +250,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             val stats = withContext(Dispatchers.IO) { agentDb.getCacheStats() }
             val xhsState = toolRegistry.checkWebViewLoginState("xhs")
             val dpState = toolRegistry.checkWebViewLoginState("dianping")
+            val ignoringBattery = isIgnoringBatteryOptimizations()
             _uiState.update {
                 it.copy(
                     hasLlmApiKey = secretKeyStore.hasLlmApiKey(),
@@ -248,6 +258,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     hasAmapApiKey = secretKeyStore.hasAmapApiKey(),
                     amapApiKeyMasked = secretKeyStore.maskForUiDisplay(secretKeyStore.getAmapApiKey()),
                     isKeyStorePersistentEncrypted = secretKeyStore.isPersistentEncrypted,
+                    isIgnoringBatteryOptimizations = ignoringBattery,
                     xhsLoginState = xhsState,
                     dianpingLoginState = dpState,
                     cacheStats = stats,

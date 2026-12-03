@@ -20,8 +20,9 @@
 - **隐私与密钥安全防线**
   - LLM API Key 与高德 Key 仅存于 `EncryptedSharedPreferences`，绝不写入 `config.json`、会话文件、SQLite、Logcat 或诊断日志；按精确同源 + 强制 HTTPS 附加请求头/参数，跨源重定向自动剥离认证头。
   - 全局 `cleartextTrafficPermitted="false"` 与 `allowBackup="false"`；实时定位仅本机转 GCJ-02 供高德调用，严禁发送原始经纬度给 LLM 或写入缓存。
-- **可靠后台运行与前台 WebView 守卫**
-  - 调研期间启动 `AgentForegroundService`（`dataSync`）在通知栏展示实时步骤与「停止」按钮；应用退至后台时，高德/携程/LLM 继续运行，小红书/点评 WebView 步骤自动挂起并在通知栏提醒返回前台继续。
+- **全链路后台持续运行（切微信/锁屏不中断）**
+  - 调研期间自动拉起 `AgentForegroundService`（`dataSync`）并持有 15 分钟硬上限 `PARTIAL_WAKE_LOCK`；小红书与大众点评采用后台保活 `BackgroundCapableWebView`（保持 Chromium 渲染可见态）+ `RENDERER_PRIORITY_IMPORTANT`（`waivedWhenNotVisible=false`）+ Kotlin 协程外部轮询（零页内 `setTimeout`，免疫后台 JS 定时器降频），切后台后仍静默完成采集并在完成时推送通知。
+  - 仅在平台真实触发滑块或登录验证时才在后台发出高优提醒通知；设置页内置「一键加入电池白名单」入口适配国产 ROM 保活。
 
 ---
 

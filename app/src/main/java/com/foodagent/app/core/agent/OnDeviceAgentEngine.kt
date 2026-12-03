@@ -443,7 +443,7 @@ class OnDeviceAgentEngine(
                                                 .put("active", true)
                                         )
                                         is ToolProgressEvent.AwaitingHumanChallenge -> {
-                                            foregroundNotifier?.onStepUpdated("等待完成${ev.platformLabel}安全验证…")
+                                            foregroundNotifier?.onChallengeNeedsUser(ev.platformLabel, ev.reason)
                                             emit(
                                                 "progress",
                                                 JSONObject()
@@ -464,14 +464,15 @@ class OnDeviceAgentEngine(
                                                     .put("step", stepId)
                                                     .put("kind", "tool_item")
                                                     .put("item_id", callId)
-                                                    .put("title", "$title · 后台已挂起")
-                                                    .put("message", "需要回到食途继续采集${ev.platformLabel}")
+                                                    .put("title", "$title · 后台持续采集中")
+                                                    .put("message", "正在后台采集${ev.platformLabel}")
                                                     .put("done", false)
                                                     .put("active", true)
                                             )
                                         }
                                         is ToolProgressEvent.ResumedFromWait -> {
-                                            foregroundNotifier?.onStepUpdated("已恢复${ev.platformLabel}采集…")
+                                            foregroundNotifier?.onChallengeCleared()
+                                            foregroundNotifier?.onStepUpdated("已完成${ev.platformLabel}验证，继续采集…")
                                             emit(
                                                 "progress",
                                                 JSONObject()
@@ -479,7 +480,7 @@ class OnDeviceAgentEngine(
                                                     .put("kind", "tool_item")
                                                     .put("item_id", callId)
                                                     .put("title", title)
-                                                    .put("message", "已回到前台继续采集${ev.platformLabel}")
+                                                    .put("message", "已恢复${ev.platformLabel}采集")
                                                     .put("done", false)
                                                     .put("active", true)
                                             )
@@ -764,6 +765,14 @@ class OnDeviceAgentEngine(
                         errorMessage = null,
                         diagnosticReportId = reportId
                     )
+                    val completionSnippet = assembly.cleanSummary
+                        .replace(Regex("[#*`>\\n]+"), " ")
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                        .take(80)
+                    runCatching {
+                        foregroundNotifier?.onTurnCompletedInBackground(request.query, completionSnippet)
+                    }
                 }
                 activeInnerJob = innerJob
                 innerJob.join()

@@ -2,7 +2,10 @@ package com.foodagent.app.core.edge
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -19,12 +22,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,6 +36,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 data class ActiveWebViewChallenge(
     val callId: String,
@@ -74,25 +80,58 @@ sealed interface WebViewExtractionResult {
 }
 
 /**
- * Dual-state isolated WebView engine for on-device Xiaohongshu & Dianping extraction.
+ * Dual-state isolated WebView engine for continuous on-device Xiaohongshu & Dianping extraction.
  *
- * Security, concurrency & lifecycle invariants:
+ * Background continuity, security, concurrency & lifecycle invariants:
  * - ZERO `@JavascriptInterface` registrations anywhere.
  * - Uses ONLY `WebViewCompat.addWebMessageListener` mounted ONCE at WebView creation with exact
  *   `allowedOriginRules`, plus double verification of `sourceOrigin` + `isMainFrame == true` in
  *   `WebMessageOriginGuard`.
- * - Per-platform `Mutex` serializes calls within each platform WebView while allowing XHS and
- *   Dianping to execute concurrently with per-`callId` message routing and a challenge UI queue.
- * - Foreground Execution Guard: never runs WebView loads/scripts while the app is backgrounded
- *   (both pre-load and mid-load backgrounding suspend cleanly, notify the foreground service,
- *   share the 75s human wait budget, and auto-resume upon returning to foreground).
- * - Promotes the EXACT SAME live `WebView` instance into `PlatformChallengeSheet` so cookies,
- *   TLS/browser fingerprint, and DOM session remain intact across human slider takeover.
+ * - True continuous background execution (NO artificial foreground suspension):
+ *   1. Uses `BackgroundCapableWebView` backed by `applicationContext` that overrides window/view
+ *      visibility callbacks to `View.VISIBLE` so Chromium Blink keeps `document.visibilityState == 'visible'`
+ *      and SPA hydration alive even while the app is backgrounded or screen-locked.
+ *   2. Pins renderer process via `setRendererPriorityPolicy(RENDERER_PRIORITY_IMPORTANT, false)`
+ *      (`waivedWhenNotVisible = false`, API 26+) so Android binds the Chromium renderer at the
+ *      same importance level as `AgentForegroundService`.
+ *   3. Drives single-shot idempotent extraction probes from a native Kotlin coroutine ticker on
+ *      `Dispatchers.Main` (`delay(500)` + `evaluateJavascript`) instead of in-page `setTimeout`,
+ *      making polling 100% immune to Chromium background JS timer clamping.
+ * - Only promotes `PlatformChallengeSheet` (and alerts the user if backgrounded) when a platform
+ *   genuinely triggers a human slider/login CAPTCHA. Promotes the EXACT SAME live `WebView`
+ *   instance so cookies, TLS/browser fingerprint, and DOM session remain intact across takeover.
  */
 class IsolatedWebViewEngine(
     private val appContext: Context
 ) {
-    private val webViewsByPlatform = ConcurrentHashMap<String, WebView>()
+    /**
+     * Application-scoped WebView subclass that keeps Blink's visibility state active when detached
+     * or when the hosting app moves to background, while allowing clean teardown during `destroy()`.
+     */
+    private class BackgroundCapableWebView(context: Context) : WebView(context) {
+        @Volatile
+        var allowHideForDestroy: Boolean = false
+
+        override fun onWindowVisibilityChanged(visibility: Int) {
+            val effective = if (allowHideForDestroy) visibility else View.VISIBLE
+            super.onWindowVisibilityChanged(effective)
+        }
+
+        override fun onVisibilityChanged(changedView: View, visibility: Int) {
+            val effective = if (allowHideForDestroy) visibility else View.VISIBLE
+            super.onVisibilityChanged(changedView, effective)
+        }
+
+        fun keepActiveInBackground() {
+            if (!allowHideForDestroy) {
+                runCatching { super.onWindowVisibilityChanged(View.VISIBLE) }
+            }
+            runCatching { onResume() }
+            runCatching { resumeTimers() }
+        }
+    }
+
+    private val webViewsByPlatform = ConcurrentHashMap<String, BackgroundCapableWebView>()
     private val guardsByPlatform = ConcurrentHashMap<String, WebMessageOriginGuard>()
     private val bridgeAttachedByPlatform = ConcurrentHashMap<String, Boolean>()
     private val platformMutexes = ConcurrentHashMap<String, Mutex>()
@@ -100,7 +139,8 @@ class IsolatedWebViewEngine(
     // Per-call message routing so concurrent XHS & Dianping calls never clobber each other
     private val receiversByCallId = ConcurrentHashMap<String, (JSONObject) -> Unit>()
     private val activeCallIdByPlatform = ConcurrentHashMap<String, String>()
-    private val pageEventHandlersByPlatform = ConcurrentHashMap<String, (url: String, isChallengeRedirect: Boolean) -> Unit>()
+    private val pageEventHandlersByPlatform = ConcurrentHashMap<String, (url: String, isChallengeRedirect: Boolean, isPageFinished: Boolean) -> Unit>()
+    private val pageProgressHandlersByPlatform = ConcurrentHashMap<String, (progress: Int) -> Unit>()
 
     private val challengeLock = Any()
     private val challengeQueue = ArrayDeque<QueuedChallenge>()
@@ -138,13 +178,15 @@ class IsolatedWebViewEngine(
         data class GotResult(val payload: JSONObject) : PhaseWaitOutcome
         data class GotChallenge(val reason: String) : PhaseWaitOutcome
         data object ExecTimeout : PhaseWaitOutcome
-        data object BackgroundTimeout : PhaseWaitOutcome
     }
 
     fun setAppForeground(isForeground: Boolean) {
         _isAppInForeground.value = isForeground
     }
 
+    /**
+     * Kept for source compatibility; continuous background mode no longer suspends normal loads.
+     */
     fun setOnBackgroundSuspendedListener(listener: ((platform: String, platformLabel: String) -> Unit)?) {
         onBackgroundSuspendedListener = listener
     }
@@ -181,9 +223,10 @@ class IsolatedWebViewEngine(
     }
 
     /**
-     * Loads `targetUrl` in the persistent isolated WebView for `platform`, runs `extractScriptJs`
-     * ONLY on an allowlisted main frame while the app is in the foreground, and seamlessly promotes
-     * the same WebView to `PlatformChallengeSheet` if a slider/login challenge is encountered.
+     * Loads `targetUrl` in the persistent isolated `BackgroundCapableWebView` for `platform`,
+     * continuously runs idempotent single-shot `extractScriptJs` probes via Kotlin coroutine ticks
+     * on an allowlisted main frame (whether foreground OR background), and seamlessly promotes
+     * the same WebView to `PlatformChallengeSheet` ONLY if a real slider/login challenge triggers.
      */
     suspend fun runIsolatedExtraction(
         callId: String,
@@ -194,7 +237,9 @@ class IsolatedWebViewEngine(
         challengeTimeoutMs: Long = DEFAULT_HUMAN_WAIT_TIMEOUT_MS,
         onAwaitingUser: suspend (reason: String) -> Unit,
         onResumedRunning: suspend () -> Unit,
+        @Suppress("UNUSED_PARAMETER")
         onBackgroundSuspended: suspend (platformLabel: String) -> Unit = {},
+        @Suppress("UNUSED_PARAMETER")
         onBackgroundResumed: suspend () -> Unit = {}
     ): WebViewExtractionResult {
         val normPlatform = platform.lowercase()
@@ -209,89 +254,12 @@ class IsolatedWebViewEngine(
             val resumedDeferred = CompletableDeferred<JSONObject>()
             val resumeSignal = CompletableDeferred<ChallengeUserAction>()
 
-            var remainingHumanWaitBudgetMs = challengeTimeoutMs.coerceAtLeast(1_000L)
+            val pageFinishedSeen = AtomicBoolean(false)
+            val latestProgress = AtomicInteger(0)
+            val challengeEnteredOnRedirectUrl = AtomicBoolean(false)
+
+            val remainingHumanWaitBudgetMs = challengeTimeoutMs.coerceAtLeast(1_000L)
             var totalPausedWaitMs = 0L
-
-            suspend fun awaitForegroundIfBackground(): Boolean {
-                if (_isAppInForeground.value) return true
-                if (remainingHumanWaitBudgetMs <= 0L) return false
-                val waitStart = System.currentTimeMillis()
-                onBackgroundSuspended(platformLabel)
-                onBackgroundSuspendedListener?.invoke(normPlatform, platformLabel)
-                return try {
-                    withTimeout(remainingHumanWaitBudgetMs) {
-                        _isAppInForeground.first { it }
-                    }
-                    val elapsed = (System.currentTimeMillis() - waitStart).coerceAtLeast(0L)
-                    totalPausedWaitMs += elapsed
-                    remainingHumanWaitBudgetMs = (remainingHumanWaitBudgetMs - elapsed).coerceAtLeast(0L)
-                    onBackgroundResumed()
-                    true
-                } catch (_: TimeoutCancellationException) {
-                    val elapsed = (System.currentTimeMillis() - waitStart).coerceAtLeast(0L)
-                    totalPausedWaitMs += elapsed
-                    remainingHumanWaitBudgetMs = 0L
-                    false
-                }
-            }
-
-            suspend fun awaitPhaseForegroundAware(
-                targetResult: CompletableDeferred<JSONObject>,
-                targetChallenge: CompletableDeferred<String>?,
-                onForegroundRecovered: suspend () -> Unit
-            ): PhaseWaitOutcome {
-                var remainingExecMs = execTimeoutMs.coerceAtLeast(1_000L)
-                while (true) {
-                    if (!awaitForegroundIfBackground()) {
-                        return PhaseWaitOutcome.BackgroundTimeout
-                    }
-                    if (targetResult.isCompleted) {
-                        return PhaseWaitOutcome.GotResult(targetResult.await())
-                    }
-                    if (targetChallenge != null && targetChallenge.isCompleted) {
-                        return PhaseWaitOutcome.GotChallenge(targetChallenge.await())
-                    }
-                    val sliceStart = System.currentTimeMillis()
-                    val signal = try {
-                        coroutineScope {
-                            val bgWatcher = async {
-                                _isAppInForeground.first { !it }
-                                "background"
-                            }
-                            try {
-                                withTimeout(remainingExecMs) {
-                                    select<String> {
-                                        targetResult.onAwait { "result" }
-                                        if (targetChallenge != null) {
-                                            targetChallenge.onAwait { "challenge" }
-                                        }
-                                        bgWatcher.onAwait { "background" }
-                                    }
-                                }
-                            } finally {
-                                bgWatcher.cancel()
-                            }
-                        }
-                    } catch (_: TimeoutCancellationException) {
-                        return PhaseWaitOutcome.ExecTimeout
-                    }
-
-                    when (signal) {
-                        "result" -> return PhaseWaitOutcome.GotResult(targetResult.await())
-                        "challenge" -> return PhaseWaitOutcome.GotChallenge(targetChallenge!!.await())
-                        "background" -> {
-                            val activeElapsed = (System.currentTimeMillis() - sliceStart).coerceAtLeast(0L)
-                            remainingExecMs = (remainingExecMs - activeElapsed).coerceAtLeast(MIN_RESUME_EXEC_MS)
-                            if (!awaitForegroundIfBackground()) {
-                                return PhaseWaitOutcome.BackgroundTimeout
-                            }
-                            if (!targetResult.isCompleted && (targetChallenge == null || !targetChallenge.isCompleted)) {
-                                onForegroundRecovered()
-                            }
-                        }
-                    }
-                }
-            }
 
             receiversByCallId[callId] = { json ->
                 val msgType = json.optString("type")
@@ -313,19 +281,18 @@ class IsolatedWebViewEngine(
             }
 
             try {
-                // Pre-load Foreground Guard: never initiate WebView load while app is backgrounded
-                if (!awaitForegroundIfBackground()) {
-                    phase = ExtractionPhase.FINISHED
-                    return@withLock WebViewExtractionResult.BackgroundTimeout(
-                        reason = "BACKGROUND_WAIT_TIMEOUT",
-                        pausedWaitMs = totalPausedWaitMs
-                    )
-                }
-
                 val webView = withContext(Dispatchers.Main) {
-                    pageEventHandlersByPlatform[normPlatform] = { url, isRedirectChallenge ->
+                    pageProgressHandlersByPlatform[normPlatform] = { progress ->
+                        latestProgress.set(progress.coerceIn(0, 100))
+                    }
+                    pageEventHandlersByPlatform[normPlatform] = { url, isRedirectChallenge, isPageFinished ->
                         val isolated = guard.shouldSuspendBridgeForUrl(url)
                         updateChallengeUrlIfMatching(callId, url, isolated)
+
+                        if (isPageFinished && url.startsWith("https://")) {
+                            pageFinishedSeen.set(true)
+                            latestProgress.set(100)
+                        }
 
                         when (phase) {
                             ExtractionPhase.LOADING_INITIAL -> {
@@ -333,18 +300,37 @@ class IsolatedWebViewEngine(
                                     challengeDetected.complete(
                                         "平台触发安全验证 (${WebMessageOriginGuard.extractOriginFromUrl(url)})"
                                     )
-                                } else if (!isolated && !resultDeferred.isCompleted && _isAppInForeground.value) {
-                                    webViewsByPlatform[normPlatform]?.evaluateJavascript(extractScriptJs, null)
+                                } else if (isPageFinished && !isolated && !resultDeferred.isCompleted) {
+                                    webViewsByPlatform[normPlatform]?.let { activeWv ->
+                                        activeWv.keepActiveInBackground()
+                                        activeWv.evaluateJavascript(
+                                            wrapProbeInvocation(extractScriptJs, isFinalProbe = false),
+                                            null
+                                        )
+                                    }
                                 }
                             }
                             ExtractionPhase.AWAITING_CHALLENGE -> {
-                                if (!isolated && !WebMessageOriginGuard.isChallengeUrl(normPlatform, url)) {
+                                // Auto-resume ONLY when the challenge originally redirected to an isolated/challenge URL
+                                // and the page has now navigated back to an allowlisted business origin (avoiding premature
+                                // auto-resume from a delayed `onPageFinished` on a same-page login modal like XHS).
+                                if (isPageFinished &&
+                                    challengeEnteredOnRedirectUrl.get() &&
+                                    !isolated &&
+                                    !WebMessageOriginGuard.isChallengeUrl(normPlatform, url)
+                                ) {
                                     resumeSignal.complete(ChallengeUserAction.RESOLVED_RETURNED_TO_ORIGIN)
                                 }
                             }
                             ExtractionPhase.RESUMING_EXTRACTION -> {
-                                if (!isolated && !resumedDeferred.isCompleted && _isAppInForeground.value) {
-                                    webViewsByPlatform[normPlatform]?.evaluateJavascript(extractScriptJs, null)
+                                if (isPageFinished && !isolated && !resumedDeferred.isCompleted) {
+                                    webViewsByPlatform[normPlatform]?.let { activeWv ->
+                                        activeWv.keepActiveInBackground()
+                                        activeWv.evaluateJavascript(
+                                            wrapProbeInvocation(extractScriptJs, isFinalProbe = false),
+                                            null
+                                        )
+                                    }
                                 }
                             }
                             ExtractionPhase.FINISHED -> Unit
@@ -352,32 +338,26 @@ class IsolatedWebViewEngine(
                     }
 
                     getOrCreateWebViewOnMain(normPlatform, guard).also { wv ->
+                        wv.keepActiveInBackground()
+                        if (wv.parent == null) {
+                            ensureOffscreenViewport(wv, normPlatform)
+                        }
                         wv.loadUrl(targetUrl)
                     }
                 }
 
-                // Phase 1: Foreground-aware wait for extraction result OR challenge detection
-                val phase1Outcome = awaitPhaseForegroundAware(
+                // Phase 1: Continuous foreground/background load & Kotlin-driven external probing
+                val phase1Outcome = runContinuousExtractionPhase(
+                    normPlatform = normPlatform,
+                    targetUrl = targetUrl,
+                    guard = guard,
+                    webView = webView,
+                    extractScriptJs = extractScriptJs,
+                    execTimeoutMs = execTimeoutMs,
+                    pageFinishedSeen = pageFinishedSeen,
+                    latestProgress = latestProgress,
                     targetResult = resultDeferred,
-                    targetChallenge = challengeDetected,
-                    onForegroundRecovered = {
-                        withContext(Dispatchers.Main) {
-                            val currentUrl = webView.url.orEmpty()
-                            when {
-                                currentUrl.isBlank() || currentUrl == "about:blank" -> webView.loadUrl(targetUrl)
-                                WebMessageOriginGuard.isChallengeUrl(normPlatform, currentUrl) -> {
-                                    if (!challengeDetected.isCompleted) {
-                                        challengeDetected.complete(
-                                            "平台触发安全验证 (${WebMessageOriginGuard.extractOriginFromUrl(currentUrl)})"
-                                        )
-                                    }
-                                }
-                                !guard.shouldSuspendBridgeForUrl(currentUrl) -> {
-                                    webView.evaluateJavascript(extractScriptJs, null)
-                                }
-                            }
-                        }
-                    }
+                    targetChallenge = challengeDetected
                 )
 
                 val challengeReason = when (phase1Outcome) {
@@ -385,13 +365,6 @@ class IsolatedWebViewEngine(
                         phase = ExtractionPhase.FINISHED
                         return@withLock WebViewExtractionResult.Success(
                             payload = phase1Outcome.payload,
-                            pausedWaitMs = totalPausedWaitMs
-                        )
-                    }
-                    is PhaseWaitOutcome.BackgroundTimeout -> {
-                        phase = ExtractionPhase.FINISHED
-                        return@withLock WebViewExtractionResult.BackgroundTimeout(
-                            reason = "BACKGROUND_WAIT_TIMEOUT",
                             pausedWaitMs = totalPausedWaitMs
                         )
                     }
@@ -405,13 +378,18 @@ class IsolatedWebViewEngine(
                     is PhaseWaitOutcome.GotChallenge -> phase1Outcome.reason
                 }
 
-                // Phase 2: Challenge detected -> Promote EXACT SAME live WebView to foreground PlatformChallengeSheet!
+                // Phase 2: Real slider/login CAPTCHA detected -> Promote EXACT SAME live WebView!
+                // If app is currently backgrounded, `onAwaitingUser` notifies the user via high-priority alert
+                // and `PlatformChallengeSheet` is already queued and visible the moment they tap back in.
                 phase = ExtractionPhase.AWAITING_CHALLENGE
                 onAwaitingUser(challengeReason)
 
                 withContext(Dispatchers.Main) {
                     val curUrl = webView.url ?: targetUrl
                     val isolated = guard.shouldSuspendBridgeForUrl(curUrl)
+                    challengeEnteredOnRedirectUrl.set(
+                        isolated || WebMessageOriginGuard.isChallengeUrl(normPlatform, curUrl)
+                    )
                     enqueueChallengeOnMain(
                         QueuedChallenge(
                             uiModel = ActiveWebViewChallenge(
@@ -430,18 +408,15 @@ class IsolatedWebViewEngine(
                 }
 
                 val challengeWaitStart = System.currentTimeMillis()
-                val userAction = if (remainingHumanWaitBudgetMs <= 0L) {
+                val userAction = try {
+                    withTimeout(remainingHumanWaitBudgetMs) { resumeSignal.await() }
+                } catch (_: TimeoutCancellationException) {
                     null
-                } else {
-                    try {
-                        withTimeout(remainingHumanWaitBudgetMs) { resumeSignal.await() }
-                    } catch (_: TimeoutCancellationException) {
-                        null
-                    }
                 }
+                val challengeElapsed = (System.currentTimeMillis() - challengeWaitStart).coerceAtLeast(0L)
+                totalPausedWaitMs += challengeElapsed
+
                 if (userAction == null) {
-                    val elapsed = (System.currentTimeMillis() - challengeWaitStart).coerceAtLeast(0L)
-                    totalPausedWaitMs += elapsed
                     dismissChallengeForCallOnMain(callId)
                     phase = ExtractionPhase.FINISHED
                     return@withLock WebViewExtractionResult.ChallengeTimeout(
@@ -449,9 +424,6 @@ class IsolatedWebViewEngine(
                         pausedWaitMs = totalPausedWaitMs
                     )
                 }
-                val challengeElapsed = (System.currentTimeMillis() - challengeWaitStart).coerceAtLeast(0L)
-                totalPausedWaitMs += challengeElapsed
-                remainingHumanWaitBudgetMs = (remainingHumanWaitBudgetMs - challengeElapsed).coerceAtLeast(0L)
 
                 dismissChallengeForCallOnMain(callId)
                 if (userAction == ChallengeUserAction.USER_CANCELLED) {
@@ -462,50 +434,49 @@ class IsolatedWebViewEngine(
                     )
                 }
 
-                // Phase 3: User completed verification -> transition back to RUNNING & resume extraction in place!
+                // Phase 3: Human verification passed -> resume continuous extraction in place
+                // (continues cleanly even if the user immediately switches back to another app!)
                 phase = ExtractionPhase.RESUMING_EXTRACTION
                 onResumedRunning()
-
-                if (!awaitForegroundIfBackground()) {
-                    phase = ExtractionPhase.FINISHED
-                    return@withLock WebViewExtractionResult.BackgroundTimeout(
-                        reason = "BACKGROUND_WAIT_TIMEOUT",
-                        pausedWaitMs = totalPausedWaitMs
-                    )
-                }
+                runCatching { CookieManager.getInstance().flush() }
 
                 withContext(Dispatchers.Main) {
+                    webView.keepActiveInBackground()
+                    if (webView.parent == null) {
+                        ensureOffscreenViewport(webView, normPlatform)
+                    }
                     val currentUrl = webView.url.orEmpty()
                     if (userAction == ChallengeUserAction.USER_CLICKED_RETRY || guard.shouldSuspendBridgeForUrl(currentUrl)) {
+                        pageFinishedSeen.set(false)
+                        latestProgress.set(0)
                         webView.loadUrl(targetUrl)
                     } else {
-                        webView.evaluateJavascript(extractScriptJs, null)
+                        pageFinishedSeen.set(true)
+                        latestProgress.set(100)
+                        webView.evaluateJavascript(
+                            wrapProbeInvocation(extractScriptJs, isFinalProbe = false),
+                            null
+                        )
                     }
                 }
 
-                val phase3Outcome = awaitPhaseForegroundAware(
+                val phase3Outcome = runContinuousExtractionPhase(
+                    normPlatform = normPlatform,
+                    targetUrl = targetUrl,
+                    guard = guard,
+                    webView = webView,
+                    extractScriptJs = extractScriptJs,
+                    execTimeoutMs = execTimeoutMs,
+                    pageFinishedSeen = pageFinishedSeen,
+                    latestProgress = latestProgress,
                     targetResult = resumedDeferred,
-                    targetChallenge = null,
-                    onForegroundRecovered = {
-                        withContext(Dispatchers.Main) {
-                            val currentUrl = webView.url.orEmpty()
-                            if (currentUrl.isBlank() || guard.shouldSuspendBridgeForUrl(currentUrl)) {
-                                webView.loadUrl(targetUrl)
-                            } else {
-                                webView.evaluateJavascript(extractScriptJs, null)
-                            }
-                        }
-                    }
+                    targetChallenge = null
                 )
 
                 phase = ExtractionPhase.FINISHED
                 return@withLock when (phase3Outcome) {
                     is PhaseWaitOutcome.GotResult -> WebViewExtractionResult.Success(
                         payload = phase3Outcome.payload,
-                        pausedWaitMs = totalPausedWaitMs
-                    )
-                    is PhaseWaitOutcome.BackgroundTimeout -> WebViewExtractionResult.BackgroundTimeout(
-                        reason = "BACKGROUND_WAIT_TIMEOUT",
                         pausedWaitMs = totalPausedWaitMs
                     )
                     is PhaseWaitOutcome.ExecTimeout, is PhaseWaitOutcome.GotChallenge -> WebViewExtractionResult.Failed(
@@ -521,9 +492,121 @@ class IsolatedWebViewEngine(
                 receiversByCallId.remove(callId)
                 activeCallIdByPlatform.remove(normPlatform, callId)
                 pageEventHandlersByPlatform.remove(normPlatform)
+                pageProgressHandlersByPlatform.remove(normPlatform)
                 withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
                     dismissChallengeImmediate(callId)
                 }
+            }
+        }
+    }
+
+    /**
+     * Drives single-shot extraction probes from Kotlin coroutines instead of relying on Chromium's
+     * in-page `setTimeout` timers, avoiding background JS timer clamping and slow third-party
+     * tracker delays on `onPageFinished`.
+     */
+    private suspend fun runContinuousExtractionPhase(
+        normPlatform: String,
+        targetUrl: String,
+        guard: WebMessageOriginGuard,
+        webView: BackgroundCapableWebView,
+        extractScriptJs: String,
+        execTimeoutMs: Long,
+        pageFinishedSeen: AtomicBoolean,
+        latestProgress: AtomicInteger,
+        targetResult: CompletableDeferred<JSONObject>,
+        targetChallenge: CompletableDeferred<String>?
+    ): PhaseWaitOutcome {
+        return coroutineScope {
+            val pollJob = launch {
+                val phaseStartMs = System.currentTimeMillis()
+                var totalProbeTicks = 0
+                var postReadyTicks = 0
+                var offOriginTicks = 0
+                var retriedBlankLoad = false
+
+                delay(INITIAL_POLL_DELAY_MS)
+                while (isActive && !targetResult.isCompleted && (targetChallenge == null || !targetChallenge.isCompleted)) {
+                    withContext(Dispatchers.Main) {
+                        if (targetResult.isCompleted || (targetChallenge != null && targetChallenge.isCompleted)) {
+                            return@withContext
+                        }
+                        webView.keepActiveInBackground()
+                        if (webView.parent == null && (webView.width == 0 || webView.height == 0)) {
+                            ensureOffscreenViewport(webView, normPlatform)
+                        }
+
+                        val curUrl = webView.url.orEmpty()
+                        val elapsedMs = (System.currentTimeMillis() - phaseStartMs).coerceAtLeast(0L)
+
+                        when {
+                            curUrl.isBlank() || curUrl == "about:blank" -> {
+                                if (!retriedBlankLoad && elapsedMs >= BLANK_URL_RETRY_MS) {
+                                    retriedBlankLoad = true
+                                    webView.loadUrl(targetUrl)
+                                }
+                            }
+                            targetChallenge != null && WebMessageOriginGuard.isChallengeUrl(normPlatform, curUrl) -> {
+                                Log.d(TAG, "[$normPlatform] challenge URL detected origin=${WebMessageOriginGuard.extractOriginFromUrl(curUrl)} bg=${!_isAppInForeground.value}")
+                                if (!targetChallenge.isCompleted) {
+                                    targetChallenge.complete(
+                                        "平台触发安全验证 (${WebMessageOriginGuard.extractOriginFromUrl(curUrl)})"
+                                    )
+                                }
+                            }
+                            curUrl.startsWith("https://") && guard.shouldSuspendBridgeForUrl(curUrl) -> {
+                                // Unexpected redirect to an off-origin login/SSO/verification domain:
+                                // promote to interactive challenge instead of waiting 35s for exec timeout.
+                                offOriginTicks += 1
+                                if (targetChallenge != null && offOriginTicks >= OFF_ORIGIN_CHALLENGE_TICKS && !targetChallenge.isCompleted) {
+                                    val offOrigin = WebMessageOriginGuard.extractOriginFromUrl(curUrl)
+                                    Log.d(TAG, "[$normPlatform] off-origin redirect promoted to challenge origin=$offOrigin bg=${!_isAppInForeground.value}")
+                                    targetChallenge.complete("平台跳转至验证/登录域 ($offOrigin)")
+                                }
+                            }
+                            curUrl.startsWith("https://") && !guard.shouldSuspendBridgeForUrl(curUrl) -> {
+                                offOriginTicks = 0
+                                val readyToProbe = pageFinishedSeen.get() ||
+                                    latestProgress.get() >= READY_PROGRESS_THRESHOLD ||
+                                    elapsedMs >= EARLY_PROBE_FALLBACK_MS
+                                if (readyToProbe) {
+                                    totalProbeTicks += 1
+                                    if (pageFinishedSeen.get() || elapsedMs >= POST_READY_COUNT_START_MS) {
+                                        postReadyTicks += 1
+                                    }
+                                    val isFinalProbe = postReadyTicks >= MAX_POST_LOAD_POLL_TICKS ||
+                                        totalProbeTicks >= MAX_TOTAL_POLL_TICKS
+                                    if (totalProbeTicks == 1 || isFinalProbe) {
+                                        Log.d(
+                                            TAG,
+                                            "[$normPlatform] probe tick=$totalProbeTicks postReady=$postReadyTicks final=$isFinalProbe progress=${latestProgress.get()} finished=${pageFinishedSeen.get()} bg=${!_isAppInForeground.value}"
+                                        )
+                                    }
+                                    webView.evaluateJavascript(
+                                        wrapProbeInvocation(extractScriptJs, isFinalProbe = isFinalProbe),
+                                        null
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    delay(POLL_INTERVAL_MS)
+                }
+            }
+
+            try {
+                withTimeout(execTimeoutMs.coerceAtLeast(1_000L)) {
+                    select<PhaseWaitOutcome> {
+                        targetResult.onAwait { PhaseWaitOutcome.GotResult(it) }
+                        if (targetChallenge != null) {
+                            targetChallenge.onAwait { PhaseWaitOutcome.GotChallenge(it) }
+                        }
+                    }
+                }
+            } catch (_: TimeoutCancellationException) {
+                PhaseWaitOutcome.ExecTimeout
+            } finally {
+                pollJob.cancel()
             }
         }
     }
@@ -541,11 +624,12 @@ class IsolatedWebViewEngine(
         val demoCallId = "preview_${normPlatform}_${System.currentTimeMillis()}"
         withContext(Dispatchers.Main) {
             if (activeCallIdByPlatform.containsKey(normPlatform)) return@withContext
-            pageEventHandlersByPlatform[normPlatform] = { url, _ ->
+            pageEventHandlersByPlatform[normPlatform] = { url, _, _ ->
                 val isolated = guard.shouldSuspendBridgeForUrl(url)
                 updateChallengeUrlIfMatching(demoCallId, url, isolated)
             }
             val wv = getOrCreateWebViewOnMain(normPlatform, guard)
+            wv.keepActiveInBackground()
             val isolated = guard.shouldSuspendBridgeForUrl(initialUrl)
             wv.loadUrl(initialUrl)
             enqueueChallengeOnMain(
@@ -601,6 +685,7 @@ class IsolatedWebViewEngine(
 
     fun notifyUserContinue() {
         val active = synchronized(challengeLock) { currentQueuedChallenge } ?: return
+        runCatching { CookieManager.getInstance().flush() }
         if (active.uiModel.isPreviewDemo) {
             dismissChallengeImmediate(active.uiModel.callId)
             return
@@ -641,6 +726,7 @@ class IsolatedWebViewEngine(
         receiversByCallId.clear()
         activeCallIdByPlatform.clear()
         pageEventHandlersByPlatform.clear()
+        pageProgressHandlersByPlatform.clear()
         onBackgroundSuspendedListener = null
 
         val snapshot = webViewsByPlatform.entries.toList()
@@ -650,6 +736,7 @@ class IsolatedWebViewEngine(
         runOnMainThread {
             snapshot.forEach { (_, wv) ->
                 runCatching {
+                    wv.allowHideForDestroy = true
                     wv.stopLoading()
                     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                         WebViewCompat.removeWebMessageListener(wv, BRIDGE_NAME)
@@ -710,6 +797,7 @@ class IsolatedWebViewEngine(
             if (cur != null && cur.uiModel.callId == callId) {
                 detachFromParent(cur.uiModel.webView)
                 ensureOffscreenViewport(cur.uiModel.webView)
+                (cur.uiModel.webView as? BackgroundCapableWebView)?.keepActiveInBackground()
                 if (cur.uiModel.isPreviewDemo && !activeCallIdByPlatform.containsKey(cur.uiModel.platform)) {
                     pageEventHandlersByPlatform.remove(cur.uiModel.platform)
                 }
@@ -726,55 +814,99 @@ class IsolatedWebViewEngine(
     private fun getOrCreateWebViewOnMain(
         platform: String,
         guard: WebMessageOriginGuard
-    ): WebView {
+    ): BackgroundCapableWebView {
         val existing = webViewsByPlatform[platform]
         if (existing != null) {
             attachBridgeOnceOnMain(platform, existing, guard)
             if (existing.parent == null && (existing.width == 0 || existing.height == 0)) {
-                ensureOffscreenViewport(existing)
+                ensureOffscreenViewport(existing, platform)
             }
+            existing.keepActiveInBackground()
             return existing
         }
 
-        val wv = WebView(appContext).apply {
+        val isDesktopPlatform = platform.startsWith("xhs")
+        val wv = BackgroundCapableWebView(appContext).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.mediaPlaybackRequiresUserGesture = true
+            settings.userAgentString = if (isDesktopPlatform) {
+                // Desktop Chrome UA ensures xiaohongshu.com renders full Web Search & Login SPA
+                // instead of redirecting mobile `; wv` WebView to the "Open in App" splash screen.
+                XHS_DESKTOP_USER_AGENT
+            } else {
+                // Clean Mobile Chrome UA (without `; wv`) avoids embedded-webview H5 blocks on Dianping.
+                DIANPING_MOBILE_USER_AGENT
+            }
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                // Keep Chromium renderer process pinned at foreground-service importance when offscreen/backgrounded
+                setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            }
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    pageProgressHandlersByPlatform[platform]?.invoke(newProgress)
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val url = request?.url?.toString().orEmpty()
+                    if (url.isEmpty()) return false
+                    // Auto-upgrade server-side http:// redirects (e.g. XHS trailing-slash 301) to https://
+                    // while strictly preserving global cleartextTrafficPermitted="false".
+                    if (url.startsWith("http://", ignoreCase = true)) {
+                        if (request?.isForMainFrame != false) {
+                            view?.loadUrl(upgradeHttpToHttps(url))
+                        }
+                        return true
+                    }
                     // Block custom app scheme hijacks (xhsdiscover://, dianping://) inside sandboxed WebView
-                    if (url.isNotEmpty() && !url.startsWith("https://") && !url.startsWith("http://")) {
+                    if (!url.startsWith("https://", ignoreCase = true)) {
                         return true
                     }
                     return false
                 }
 
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    val u = url.orEmpty()
+                    if (u.isNotBlank()) {
+                        val isChallenge = WebMessageOriginGuard.isChallengeUrl(platform, u)
+                        pageEventHandlersByPlatform[platform]?.invoke(u, isChallenge, false)
+                    }
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     val u = url.orEmpty()
                     val isChallenge = WebMessageOriginGuard.isChallengeUrl(platform, u)
-                    pageEventHandlersByPlatform[platform]?.invoke(u, isChallenge)
+                    pageEventHandlersByPlatform[platform]?.invoke(u, isChallenge, true)
                 }
             }
         }
 
-        ensureOffscreenViewport(wv)
+        ensureOffscreenViewport(wv, platform)
+        wv.keepActiveInBackground()
         webViewsByPlatform[platform] = wv
         attachBridgeOnceOnMain(platform, wv, guard)
         return wv
     }
 
-    private fun ensureOffscreenViewport(webView: WebView) {
+    private fun ensureOffscreenViewport(webView: WebView, platform: String = "") {
         runCatching {
-            val widthSpec = View.MeasureSpec.makeMeasureSpec(OFFSCREEN_VIEWPORT_WIDTH, View.MeasureSpec.EXACTLY)
+            val viewportWidth = if (platform.lowercase().startsWith("xhs")) {
+                OFFSCREEN_DESKTOP_VIEWPORT_WIDTH
+            } else {
+                OFFSCREEN_VIEWPORT_WIDTH
+            }
+            val widthSpec = View.MeasureSpec.makeMeasureSpec(viewportWidth, View.MeasureSpec.EXACTLY)
             val heightSpec = View.MeasureSpec.makeMeasureSpec(OFFSCREEN_VIEWPORT_HEIGHT, View.MeasureSpec.EXACTLY)
             webView.measure(widthSpec, heightSpec)
-            webView.layout(0, 0, OFFSCREEN_VIEWPORT_WIDTH, OFFSCREEN_VIEWPORT_HEIGHT)
+            webView.layout(0, 0, viewportWidth, OFFSCREEN_VIEWPORT_HEIGHT)
         }
     }
 
@@ -807,15 +939,45 @@ class IsolatedWebViewEngine(
     }
 
     companion object {
+        private const val TAG = "WhereInWebView"
         const val BRIDGE_NAME = "FoodAgentEdgeBridge"
+        const val FINAL_PROBE_FLAG = "__FA_FINAL_PROBE"
         const val DEFAULT_EXEC_TIMEOUT_MS = 35_000L
-        const val DEFAULT_HUMAN_WAIT_TIMEOUT_MS = 75_000L
-        private const val MIN_RESUME_EXEC_MS = 5_000L
+        const val DEFAULT_HUMAN_WAIT_TIMEOUT_MS = 120_000L
+
+        private const val XHS_DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        private const val DIANPING_MOBILE_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+
+        private const val INITIAL_POLL_DELAY_MS = 700L
+        private const val POLL_INTERVAL_MS = 500L
+        private const val BLANK_URL_RETRY_MS = 3_500L
+        private const val READY_PROGRESS_THRESHOLD = 65
+        private const val EARLY_PROBE_FALLBACK_MS = 2_500L
+        private const val POST_READY_COUNT_START_MS = 5_000L
+        private const val OFF_ORIGIN_CHALLENGE_TICKS = 6
+        private const val MAX_POST_LOAD_POLL_TICKS = 14
+        private const val MAX_TOTAL_POLL_TICKS = 44
+
         private const val OFFSCREEN_VIEWPORT_WIDTH = 1080
+        private const val OFFSCREEN_DESKTOP_VIEWPORT_WIDTH = 1280
         private const val OFFSCREEN_VIEWPORT_HEIGHT = 1920
 
         private val XHS_AUTH_COOKIE_KEYS = setOf("web_session", "id_token", "customer-sso-sid")
         private val DIANPING_AUTH_COOKIE_KEYS = setOf("dper", "token")
+
+        fun wrapProbeInvocation(extractScriptJs: String, isFinalProbe: Boolean): String {
+            return "window.$FINAL_PROBE_FLAG=$isFinalProbe;\n$extractScriptJs"
+        }
+
+        fun upgradeHttpToHttps(url: String): String {
+            return if (url.startsWith("http://", ignoreCase = true)) {
+                "https://" + url.substring(7)
+            } else {
+                url
+            }
+        }
 
         fun platformDisplayLabel(platform: String): String {
             return if (platform.lowercase().startsWith("xhs")) "小红书" else "大众点评"
