@@ -43,6 +43,9 @@ import com.foodagent.app.R
 import com.foodagent.app.core.external.ExternalAppLauncher
 import com.foodagent.app.core.model.CommuteCell
 import com.foodagent.app.core.model.HotelCandidate
+import com.foodagent.app.core.model.PinnedShop
+import com.foodagent.app.core.model.RestaurantCard
+import com.foodagent.app.core.model.SpatialMarker
 import com.foodagent.app.core.model.SpatialPlan
 import com.foodagent.app.core.model.SpatialRouteLeg
 import com.foodagent.app.core.model.SpatialTimelineItem
@@ -76,11 +79,17 @@ import java.util.Locale
 @Composable
 fun SpatialItinerarySection(
     plan: SpatialPlan,
-    mapRenderer: SpatialMapRenderer = PlaceholderMapSlotRenderer,
+    restaurants: List<RestaurantCard> = emptyList(),
+    userLocationGcj02: Pair<Double, Double>? = null,
+    pinnedShops: List<PinnedShop> = emptyList(),
+    onRequestUserLocation: () -> Unit = {},
+    onTogglePinMarker: ((SpatialMarker) -> Unit)? = null,
+    mapRenderer: SpatialMapRenderer = WebViewSpatialMapRenderer,
     onAskFollowUp: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (!plan.hasContent) return
+    val hasMapMarkers = SpatialMarkerHelper.buildOrderedMarkers(plan, restaurants).isNotEmpty()
+    if (!plan.hasContent && !hasMapMarkers) return
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -284,10 +293,15 @@ fun SpatialItinerarySection(
             }
         }
 
-        // 6. Pluggable Map Slot Footer Bar
+        // 6. Zero-SDK WebView Spatial Marker Map (ordered pins + user location, no route lines)
         mapRenderer.Render(
             plan = plan,
+            restaurants = restaurants,
             selectedMarkerId = null,
+            userLocationGcj02 = userLocationGcj02,
+            pinnedShops = pinnedShops,
+            onRequestUserLocation = onRequestUserLocation,
+            onTogglePinMarker = onTogglePinMarker,
             modifier = Modifier.fillMaxWidth()
         )
     }

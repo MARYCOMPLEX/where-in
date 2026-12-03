@@ -93,6 +93,8 @@ import com.foodagent.app.feature.chat.components.SettingsBottomSheet
 import com.foodagent.app.feature.chat.components.ShopDetailBottomSheet
 import com.foodagent.app.feature.chat.components.TurnActivitySection
 import com.foodagent.app.feature.spatial.SpatialItinerarySection
+import com.foodagent.app.feature.spatial.SpatialMarkerHelper
+import com.foodagent.app.feature.spatial.WebViewSpatialMapRenderer
 import com.foodagent.app.ui.theme.AccentAmber
 import com.foodagent.app.ui.theme.AccentAmberSoft
 import com.foodagent.app.ui.theme.AccentBlue
@@ -135,12 +137,36 @@ fun ChatScreen(viewModel: ChatViewModel) {
         showSettingsSheet = true
     }
 
+    var pendingMapLocatePermission by remember { mutableStateOf(false) }
+
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
         val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        viewModel.onLocationPermissionResult(granted)
+        val fromMap = pendingMapLocatePermission
+        pendingMapLocatePermission = false
+        viewModel.onLocationPermissionResult(granted, fromMapLocate = fromMap)
+    }
+
+    val requestMapUserLocation = {
+        if (viewModel.hasLocationPermission()) {
+            viewModel.refreshMapUserLocation(silent = false)
+        } else {
+            pendingMapLocatePermission = true
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                    Manifest.permission.ACCESS_FINE_LOCATION
+                )
+            )
+        }
+    }
+
+    LaunchedEffect(uiState.isInitialized) {
+        if (uiState.isInitialized && viewModel.hasLocationPermission()) {
+            viewModel.refreshMapUserLocation(silent = true)
+        }
     }
 
     val lastMsgContentLen = uiState.messages.lastOrNull()?.content?.length ?: 0
@@ -327,7 +353,10 @@ fun ChatScreen(viewModel: ChatViewModel) {
                                         AssistantTurnBlock(
                                             message = message,
                                             pinnedShops = uiState.pinnedShops,
+                                            userLocationGcj02 = uiState.mapUserLocationGcj02,
+                                            onRequestUserLocation = requestMapUserLocation,
                                             onTogglePin = { viewModel.togglePinShop(it) },
+                                            onTogglePinMarker = { viewModel.togglePinMarker(it) },
                                             onInspectShop = { viewModel.openShopDetail(it) },
                                             onAskFollowUp = { followUp ->
                                                 if (!uiState.hasLlmApiKey) openSettings()
@@ -914,7 +943,10 @@ private fun UserMessageBubble(text: String) {
 private fun AssistantTurnBlock(
     message: ChatMessage,
     pinnedShops: List<com.foodagent.app.core.model.PinnedShop>,
+    userLocationGcj02: Pair<Double, Double>?,
+    onRequestUserLocation: () -> Unit,
     onTogglePin: (com.foodagent.app.core.model.RestaurantCard) -> Unit,
+    onTogglePinMarker: (com.foodagent.app.core.model.SpatialMarker) -> Unit,
     onInspectShop: (com.foodagent.app.core.model.RestaurantCard) -> Unit,
     onAskFollowUp: (String) -> Unit
 ) {
@@ -947,10 +979,27 @@ private fun AssistantTurnBlock(
             MarkdownText(markdown = message.content)
         }
 
-        message.spatialPlan?.let { plan ->
+        val plan = message.spatialPlan
+        if (plan != null) {
             SpatialItinerarySection(
                 plan = plan,
+                restaurants = message.restaurants,
+                userLocationGcj02 = userLocationGcj02,
+                pinnedShops = pinnedShops,
+                onRequestUserLocation = onRequestUserLocation,
+                onTogglePinMarker = onTogglePinMarker,
                 onAskFollowUp = onAskFollowUp
+            )
+        } else if (SpatialMarkerHelper.buildOrderedMarkers(null, message.restaurants).isNotEmpty()) {
+            WebViewSpatialMapRenderer.Render(
+                plan = null,
+                restaurants = message.restaurants,
+                selectedMarkerId = null,
+                userLocationGcj02 = userLocationGcj02,
+                pinnedShops = pinnedShops,
+                onRequestUserLocation = onRequestUserLocation,
+                onTogglePinMarker = onTogglePinMarker,
+                modifier = Modifier.fillMaxWidth()
             )
         }
 

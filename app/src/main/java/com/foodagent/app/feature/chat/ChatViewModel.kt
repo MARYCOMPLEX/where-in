@@ -33,6 +33,7 @@ import com.foodagent.app.core.model.PlatformLoginState
 import com.foodagent.app.core.model.RestaurantCard
 import com.foodagent.app.core.model.SessionThread
 import com.foodagent.app.core.model.ShopHashUtils
+import com.foodagent.app.core.model.SpatialMarker
 import com.foodagent.app.core.model.SubTaskItem
 import com.foodagent.app.core.model.ToolStep
 import com.foodagent.app.core.model.ToolStepStatus
@@ -44,7 +45,9 @@ import com.foodagent.app.core.network.SseFrame
 import com.foodagent.app.core.storage.LocalAgentDatabase
 import com.foodagent.app.core.storage.LocalRepository
 import com.foodagent.app.core.storage.SecretKeyStore
+import com.foodagent.app.core.tools.CoordTransform
 import com.foodagent.app.core.tools.OnDeviceToolRegistry
+import com.foodagent.app.feature.spatial.SpatialMarkerHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -93,6 +96,7 @@ data class ChatUiState(
     val pinnedShops: List<PinnedShop> = emptyList(),
     val attachPinboardOnSend: Boolean = true,
     val inspectingShop: RestaurantCard? = null,
+    val mapUserLocationGcj02: Pair<Double, Double>? = null,
     val gpsNotice: String? = null,
     val statusNotice: String? = null
 ) {
@@ -528,21 +532,97 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         return fineGranted || coarseGranted
     }
 
-    fun onLocationPermissionResult(granted: Boolean) {
+    fun onLocationPermissionResult(granted: Boolean, fromMapLocate: Boolean = false) {
         viewModelScope.launch {
-            val cur = _uiState.value.config
-            val next = cur.copy(attachRequestGpsOnce = granted)
-            repo.saveConfig(next)
-            _uiState.update {
-                it.copy(
-                    config = next,
-                    gpsNotice = if (granted) {
-                        "已授予手机定位权限：仅在提问时读取 2 分钟内新鲜 WGS84 坐标并本机转 GCJ-02 供高德算路，绝不落盘、绝不发给 LLM。"
-                    } else {
-                        "未授予手机定位权限，请在输入框直接说明出发地或酒店名。"
-                    }
-                )
+            if (!fromMapLocate) {
+                val cur = _uiState.value.config
+                val next = cur.copy(attachRequestGpsOnce = granted)
+                repo.saveConfig(next)
+                _uiState.update {
+                    it.copy(
+                        config = next,
+                        gpsNotice = if (granted) {
+                            "已授予手机定位权限：仅在提问时读取 2 分钟内新鲜 WGS84 坐标并本机转 GCJ-02 供高德算路，绝不落盘、绝不发给 LLM。"
+                        } else {
+                            "未授予手机定位权限，请在输入框直接说明出发地或酒店名。"
+                        }
+                    )
+                }
+            } else if (!granted) {
+                _uiState.update {
+                    it.copy(gpsNotice = "未授予手机定位权限，地图暂无法显示「我的位置」蓝点。")
+                }
             }
+            if (granted) {
+                refreshMapUserLocation(silent = !fromMapLocate)
+            }
+        }
+    }
+
+    /**
+     * Reads on-device GPS into ephemeral RAM-only GCJ-02 coordinates for displaying the
+     * "我的位置" blue dot on the local WebView map. Never persisted to disk or sent to LLM.
+     */
+    @SuppressLint("MissingPermission")
+    fun refreshMapUserLocation(silent: Boolean = false) {
+        viewModelScope.launch {
+            if (!hasLocationPermission()) {
+                if (!silent) {
+                    _uiState.update {
+                        it.copy(gpsNotice = "未开启手机定位权限，请在授权后查看地图上的「我的位置」。")
+                    }
+                }
+                return@launch
+            }
+            val lm = appContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return@launch
+            val nowMs = System.currentTimeMillis()
+            val cached = listOf(
+                LocationManager.GPS_PROVIDER,
+                LocationManager.NETWORK_PROVIDER,
+                LocationManager.PASSIVE_PROVIDER
+            ).mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+                .filter { loc -> loc.latitude != 0.0 || loc.longitude != 0.0 }
+                .maxByOrNull { it.time }
+
+            val fix = if (cached != null && cached.time > 0L && (nowMs - cached.time) <= MAP_GPS_CACHE_AGE_MS) {
+                cached
+            } else {
+                val provider = when {
+                    runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false) ->
+                        LocationManager.GPS_PROVIDER
+                    runCatching { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false) ->
+                        LocationManager.NETWORK_PROVIDER
+                    else -> null
+                }
+                val fresh = if (provider != null) requestFreshOneShotLocation(lm, provider) else null
+                fresh ?: cached
+            }
+
+            if (fix != null) {
+                val gcj = CoordTransform.wgs84ToGcj02(fix.latitude, fix.longitude)
+                _uiState.update { it.copy(mapUserLocationGcj02 = gcj) }
+            } else if (!silent) {
+                _uiState.update {
+                    it.copy(gpsNotice = "暂未获取到手机定位信号，请确认系统定位开关已开启。")
+                }
+            }
+        }
+    }
+
+    fun togglePinMarker(marker: SpatialMarker) {
+        val current = _uiState.value.pinnedShops.toMutableList()
+        val normName = ShopHashUtils.normalizeDedupKey(marker.name)
+        val existingIdx = current.indexOfFirst {
+            it.id == marker.id || (normName.isNotEmpty() && ShopHashUtils.normalizeDedupKey(it.name) == normName)
+        }
+        if (existingIdx >= 0) {
+            current.removeAt(existingIdx)
+        } else {
+            current.add(0, SpatialMarkerHelper.toPinnedShop(marker))
+        }
+        _uiState.update { it.copy(pinnedShops = current) }
+        viewModelScope.launch {
+            repo.savePinnedShops(current)
         }
     }
 
@@ -791,6 +871,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 persistCurrentThread(resolvedSessionId, firstQueryFallback = query)
 
                 val oneShotGps = if (cfg.attachRequestGpsOnce) tryReadOneShotWgs84Gps() else null
+                if (oneShotGps != null) {
+                    val gcj = CoordTransform.wgs84ToGcj02(oneShotGps.first, oneShotGps.second)
+                    _uiState.update { it.copy(mapUserLocationGcj02 = gcj) }
+                }
 
                 val request = AgentTurnRequest(
                     sessionId = resolvedSessionId,
@@ -1256,6 +1340,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         private const val MAX_GPS_FIX_AGE_MS = 120_000L
+        private const val MAP_GPS_CACHE_AGE_MS = 600_000L
         private const val ONE_SHOT_GPS_TIMEOUT_MS = 4_000L
     }
 }
