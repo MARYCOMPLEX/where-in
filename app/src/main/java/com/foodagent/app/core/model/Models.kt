@@ -14,17 +14,111 @@ enum class ToolStepStatus {
     FAILED
 }
 
+/**
+ * Pure on-device configuration persisted in `config.json`.
+ * Secret API keys (`llmApiKey`, `amapApiKey`) are NEVER stored here — see `SecretKeyStore`.
+ */
 data class AppConfig(
-    val baseUrl: String = "http://10.0.2.2:8000",
-    val deviceId: String,
-    val selectedModel: String = "",
-    val enableEdgeCtrip: Boolean = true,
-    val enableEdgeXhs: Boolean = true,
-    val enableEdgeDianping: Boolean = true,
-    val enableEdgeGeoDebug: Boolean = false,
-    val attachRequestGpsOnce: Boolean = false
+    val llmBaseUrl: String = DEFAULT_LLM_BASE_URL,
+    val llmModel: String = DEFAULT_LLM_MODEL,
+    val temperature: Double = DEFAULT_TEMPERATURE,
+    val maxRounds: Int = DEFAULT_MAX_ROUNDS,
+    val maxInputTokens: Int = DEFAULT_MAX_INPUT_TOKENS,
+    val runTimeoutSec: Int = DEFAULT_RUN_TIMEOUT_SEC,
+    val enableXhs: Boolean = true,
+    val enableDianping: Boolean = true,
+    val enableCtrip: Boolean = true,
+    val enableAmap: Boolean = true,
+    val dailyWebViewQuota: Int = 0, // 0 = unlimited
+    val webViewCooldownMs: Long = 1200L,
+    val userPreferences: String = "",
+    val attachRequestGpsOnce: Boolean = false,
+    val inputPricePer1MTokensYuan: Double? = null,
+    val outputPricePer1MTokensYuan: Double? = null
+) {
+    companion object {
+        const val DEFAULT_LLM_BASE_URL = "https://api.deepseek.com"
+        const val DEFAULT_LLM_MODEL = "deepseek-chat"
+        const val DEFAULT_TEMPERATURE = 0.3
+        const val DEFAULT_MAX_ROUNDS = 6
+        const val DEFAULT_MAX_INPUT_TOKENS = 150_000
+        const val DEFAULT_RUN_TIMEOUT_SEC = 180
+    }
+}
+
+data class TurnTokenUsage(
+    val promptTokens: Int = 0,
+    val completionTokens: Int = 0,
+    val cachedPromptTokens: Int = 0,
+    val totalTokens: Int = promptTokens + completionTokens,
+    val rounds: Int = 0,
+    val estimatedCostYuan: Double? = null
 )
 
+data class TurnMemorySummary(
+    val turnId: String,
+    val userQuery: String,
+    val answerSummary: String = "",
+    val dossierJson: String = "",
+    val ledgerPromptSummary: String = "",
+    val ledgerSnapshotJson: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+data class ShopProfileRecord(
+    val profileKey: String,
+    val name: String,
+    val normalizedName: String,
+    val city: String = "",
+    val kind: String = "restaurant", // "restaurant" | "hotel"
+    val category: String = "",
+    val district: String = "",
+    val address: String = "",
+    val rating: Double? = null,
+    val averagePrice: String = "",
+    val openingHours: String = "",
+    val tel: String = "",
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val sources: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val summary: String = "",
+    val lastAccessedAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+data class CacheStats(
+    val toolCacheCount: Int = 0,
+    val shopProfileCount: Int = 0,
+    val xhsDailyCount: Int = 0,
+    val dianpingDailyCount: Int = 0,
+    val dbSizeBytes: Long = 0L
+)
+
+enum class DiagnosticStatus {
+    IDLE,
+    CHECKING,
+    OK,
+    WARN,
+    ERROR
+}
+
+data class DiagnosticItem(
+    val id: String,
+    val title: String,
+    val status: DiagnosticStatus = DiagnosticStatus.IDLE,
+    val message: String = "未检测"
+)
+
+data class PlatformLoginState(
+    val platform: String, // "xhs" | "dianping"
+    val hasSessionCookies: Boolean,
+    val statusLabel: String
+)
+
+/**
+ * Retained for zero-edit source compatibility with `JsonMappers.kt`.
+ */
 data class ConnectorBadge(
     val serviceId: String,
     val name: String,
@@ -222,7 +316,8 @@ data class ChatMessage(
     val spatialPlan: SpatialPlan? = null,
     val isStreaming: Boolean = false,
     val error: String? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val tokenUsage: TurnTokenUsage? = null
 )
 
 data class SessionThread(
@@ -230,7 +325,8 @@ data class SessionThread(
     val title: String,
     val updatedAt: Long = System.currentTimeMillis(),
     val restaurantCount: Int = 0,
-    val messages: List<ChatMessage> = emptyList()
+    val messages: List<ChatMessage> = emptyList(),
+    val turnMemories: List<TurnMemorySummary> = emptyList()
 )
 
 object ShopHashUtils {
@@ -247,7 +343,7 @@ object ShopHashUtils {
     }
 
     /**
-     * Strict parity with backend `models.generate_restaurant_hash(name, tel)` (UTF-8 SHA-256[:32]).
+     * Deterministic UTF-8 SHA-256[:32] shop identifier hash.
      */
     fun computeRestaurantHash32(name: String, tel: String? = null): String {
         val cleanName = name.trim()

@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">食途 Agent</string>
+    <string name="app_name">食途 · Where-In</string>
+    <string name="agent_notification_channel_name">食途端侧调研进度</string>
+    <string name="agent_notification_channel_desc">展示吃住行端侧调研的实时进度、停止按钮与回到前台采集提醒</string>
+    <string name="agent_notification_default_title">食途正在端侧调研</string>
+    <string name="agent_notification_background_paused_title">需要回到食途继续采集小红书/点评</string>
+    <string name="agent_notification_action_stop">停止</string>
 </resources>

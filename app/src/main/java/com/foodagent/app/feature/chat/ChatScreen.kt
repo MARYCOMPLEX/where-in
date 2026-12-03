@@ -55,7 +55,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -85,6 +84,7 @@ import com.foodagent.app.core.model.ChatMessage
 import com.foodagent.app.core.model.MessageRole
 import com.foodagent.app.core.model.SessionThread
 import com.foodagent.app.core.model.ShopHashUtils
+import com.foodagent.app.core.model.TurnTokenUsage
 import com.foodagent.app.feature.chat.components.MarkdownText
 import com.foodagent.app.feature.chat.components.PinboardBottomSheet
 import com.foodagent.app.feature.chat.components.PlatformChallengeSheet
@@ -93,6 +93,8 @@ import com.foodagent.app.feature.chat.components.SettingsBottomSheet
 import com.foodagent.app.feature.chat.components.ShopDetailBottomSheet
 import com.foodagent.app.feature.chat.components.TurnActivitySection
 import com.foodagent.app.feature.spatial.SpatialItinerarySection
+import com.foodagent.app.ui.theme.AccentAmber
+import com.foodagent.app.ui.theme.AccentAmberSoft
 import com.foodagent.app.ui.theme.AccentBlue
 import com.foodagent.app.ui.theme.AccentBlueSoft
 import com.foodagent.app.ui.theme.AccentGreen
@@ -128,6 +130,11 @@ fun ChatScreen(viewModel: ChatViewModel) {
     var showPinboardSheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
 
+    val openSettings = {
+        viewModel.refreshSettingsPanelState()
+        showSettingsSheet = true
+    }
+
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
@@ -145,7 +152,12 @@ fun ChatScreen(viewModel: ChatViewModel) {
     }
 
     val activeTitle = uiState.sessions.firstOrNull { it.sessionId == uiState.activeSessionId }?.title
-        ?: "食途 Agent"
+        ?: "食途 · Where-In"
+    val modelStatusSubtext = if (uiState.hasLlmApiKey) {
+        "${uiState.config.llmModel} · 端侧直连"
+    } else {
+        "待配置 LLM Key · 点击设置"
+    }
 
     val mainContent: @Composable (Boolean) -> Unit = { isWideLayout ->
         Scaffold(
@@ -153,23 +165,14 @@ fun ChatScreen(viewModel: ChatViewModel) {
             topBar = {
                 ChatTopBar(
                     activeTitle = activeTitle,
-                    reachable = uiState.backendReachable,
-                    statusSubtext = if (uiState.connectors.isNotEmpty()) {
-                        "${uiState.connectors.count { it.online }} 源实时连通"
-                    } else if (uiState.backendReachable == true) {
-                        "后端已连通"
-                    } else {
-                        "检测连接中"
-                    },
+                    modelReady = uiState.hasLlmApiKey,
+                    statusSubtext = modelStatusSubtext,
                     pinCount = uiState.pinnedShops.size,
                     showMenuButton = !isWideLayout,
                     onOpenDrawer = { scope.launch { drawerState.open() } },
                     onNewSession = { viewModel.startNewSession() },
                     onOpenPinboard = { showPinboardSheet = true },
-                    onOpenSettings = {
-                        viewModel.refreshHealth()
-                        showSettingsSheet = true
-                    }
+                    onOpenSettings = openSettings
                 )
             },
             bottomBar = {
@@ -192,8 +195,12 @@ fun ChatScreen(viewModel: ChatViewModel) {
                         onSend = {
                             val q = inputText.trim()
                             if (q.isNotEmpty()) {
-                                inputText = ""
-                                viewModel.sendMessage(q)
+                                if (!uiState.hasLlmApiKey) {
+                                    openSettings()
+                                } else {
+                                    inputText = ""
+                                    viewModel.sendMessage(q)
+                                }
                             }
                         },
                         onStop = { viewModel.stopStreaming() },
@@ -217,62 +224,73 @@ fun ChatScreen(viewModel: ChatViewModel) {
                 }
 
                 Column(modifier = columnMod) {
-                    if (uiState.pendingEdgeCalls.isNotEmpty() || !uiState.gpsNotice.isNullOrBlank()) {
+                    val showMissingKeyGuide = uiState.isInitialized && !uiState.hasLlmApiKey
+                    if (showMissingKeyGuide || !uiState.gpsNotice.isNullOrBlank() || !uiState.statusNotice.isNullOrBlank()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 14.dp, vertical = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            if (showMissingKeyGuide) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(PureWhite)
+                                        .border(1.dp, AccentAmber.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                        .clickable(onClick = openSettings)
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Text(
+                                            text = "尚未配置 LLM API Key",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = InkPrimary
+                                        )
+                                        Text(
+                                            text = "默认支持 DeepSeek 标准 OpenAI 接口，填入 Key 即可纯手机端零部署开跑",
+                                            fontSize = 11.sp,
+                                            color = InkSecondary
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(BrandCharcoal)
+                                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("去配置 →", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = PureWhite)
+                                    }
+                                }
+                            }
+
                             uiState.gpsNotice?.let { notice ->
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(AccentBlueSoft)
+                                        .clickable { viewModel.dismissStatusNotice() }
                                         .padding(horizontal = 12.dp, vertical = 8.dp)
                                 ) {
                                     Text(notice, fontSize = 12.sp, color = AccentBlue)
                                 }
                             }
-                            uiState.pendingEdgeCalls.forEach { pending ->
-                                Row(
+
+                            uiState.statusNotice?.let { notice ->
+                                Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(PureWhite)
-                                        .border(1.dp, BorderGray, RoundedCornerShape(12.dp))
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .background(AccentAmberSoft)
+                                        .clickable { viewModel.dismissStatusNotice() }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "待恢复端侧采集 · ${pending.capabilityId}",
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = InkPrimary
-                                        )
-                                        Text(
-                                            text = "状态: ${pending.state} · 可继续或取消",
-                                            fontSize = 11.sp,
-                                            color = InkMuted
-                                        )
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        OutlinedButton(
-                                            onClick = { viewModel.resumePendingEdgeCall(pending) },
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                                        ) {
-                                            Text("继续", fontSize = 11.5.sp, color = InkPrimary)
-                                        }
-                                        OutlinedButton(
-                                            onClick = { viewModel.cancelPendingEdgeCall(pending) },
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                                        ) {
-                                            Text("结束", fontSize = 11.5.sp, color = AccentRed)
-                                        }
-                                    }
+                                    Text(notice, fontSize = 12.sp, color = AccentAmber)
                                 }
                             }
                         }
@@ -281,11 +299,18 @@ fun ChatScreen(viewModel: ChatViewModel) {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         if (uiState.messages.isEmpty()) {
                             EmptyWelcomeState(
-                                statusText = uiState.backendStatusText,
-                                reachable = uiState.backendReachable,
+                                modelReady = uiState.hasLlmApiKey,
+                                statusText = modelStatusSubtext,
                                 latestSession = uiState.sessions.firstOrNull(),
+                                onOpenSettings = openSettings,
                                 onResumeSession = { sid -> viewModel.selectSession(sid) },
-                                onPromptSelected = { prompt -> viewModel.sendMessage(prompt) },
+                                onPromptSelected = { prompt ->
+                                    if (!uiState.hasLlmApiKey) {
+                                        openSettings()
+                                    } else {
+                                        viewModel.sendMessage(prompt)
+                                    }
+                                },
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
@@ -304,7 +329,10 @@ fun ChatScreen(viewModel: ChatViewModel) {
                                             pinnedShops = uiState.pinnedShops,
                                             onTogglePin = { viewModel.togglePinShop(it) },
                                             onInspectShop = { viewModel.openShopDetail(it) },
-                                            onAskFollowUp = { followUp -> viewModel.sendMessage(followUp) }
+                                            onAskFollowUp = { followUp ->
+                                                if (!uiState.hasLlmApiKey) openSettings()
+                                                else viewModel.sendMessage(followUp)
+                                            }
                                         )
                                     }
                                 }
@@ -319,7 +347,6 @@ fun ChatScreen(viewModel: ChatViewModel) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWideTablet = maxWidth >= 720.dp
         if (isWideTablet) {
-            // Adaptive Landscape Dual-Pane Workbench (MuMu 1600x900 & Tablets)
             Row(modifier = Modifier.fillMaxSize().background(CanvasGray)) {
                 Surface(
                     color = PureWhite,
@@ -328,8 +355,8 @@ fun ChatScreen(viewModel: ChatViewModel) {
                     SessionHistoryDrawerContent(
                         sessions = uiState.sessions,
                         activeSessionId = uiState.activeSessionId,
-                        reachable = uiState.backendReachable,
-                        statusText = uiState.backendStatusText,
+                        modelReady = uiState.hasLlmApiKey,
+                        statusText = modelStatusSubtext,
                         onNewChat = { viewModel.startNewSession() },
                         onSelectSession = { sid -> viewModel.selectSession(sid) },
                         onDeleteSession = { sid -> viewModel.deleteSession(sid) }
@@ -341,7 +368,6 @@ fun ChatScreen(viewModel: ChatViewModel) {
                 }
             }
         } else {
-            // Standard Portrait Mobile Drawer + Full-Width Feed (Exact Figma 390x844 parity)
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 drawerContent = {
@@ -352,8 +378,8 @@ fun ChatScreen(viewModel: ChatViewModel) {
                         SessionHistoryDrawerContent(
                             sessions = uiState.sessions,
                             activeSessionId = uiState.activeSessionId,
-                            reachable = uiState.backendReachable,
-                            statusText = uiState.backendStatusText,
+                            modelReady = uiState.hasLlmApiKey,
+                            statusText = modelStatusSubtext,
                             onNewChat = {
                                 viewModel.startNewSession()
                                 scope.launch { drawerState.close() }
@@ -385,7 +411,10 @@ fun ChatScreen(viewModel: ChatViewModel) {
             controversies = allControversies,
             isPinned = isPinned,
             onTogglePin = { viewModel.togglePinShop(inspecting) },
-            onAskAboutShop = { prompt -> viewModel.sendMessage(prompt) },
+            onAskAboutShop = { prompt ->
+                if (!uiState.hasLlmApiKey) openSettings()
+                else viewModel.sendMessage(prompt)
+            },
             onDismiss = { viewModel.openShopDetail(null) }
         )
     }
@@ -399,7 +428,8 @@ fun ChatScreen(viewModel: ChatViewModel) {
             onRemoveShop = { viewModel.removePinnedShop(it) },
             onClearAll = { viewModel.clearPinboard() },
             onDispatchScenario = { prompt, pins ->
-                viewModel.sendMessage(prompt, forcePins = pins)
+                if (!uiState.hasLlmApiKey) openSettings()
+                else viewModel.sendMessage(prompt, forcePins = pins)
             },
             onDismiss = { showPinboardSheet = false }
         )
@@ -408,17 +438,26 @@ fun ChatScreen(viewModel: ChatViewModel) {
     if (showSettingsSheet) {
         SettingsBottomSheet(
             config = uiState.config,
-            reachable = uiState.backendReachable,
-            statusText = uiState.backendStatusText,
-            connectors = uiState.connectors,
-            isChecking = uiState.isCheckingHealth,
-            edgeDeviceId = uiState.edgeDeviceId,
-            edgeRegistered = uiState.edgeRegistered,
-            edgeStatusMessage = uiState.edgeStatusMessage,
-            onToggleEdgeCtrip = { viewModel.updateEdgeToggles(enableEdgeCtrip = it) },
-            onToggleEdgeXhs = { viewModel.updateEdgeToggles(enableEdgeXhs = it) },
-            onToggleEdgeDianping = { viewModel.updateEdgeToggles(enableEdgeDianping = it) },
-            onToggleEdgeGeoDebug = { viewModel.updateEdgeToggles(enableEdgeGeoDebug = it) },
+            hasLlmApiKey = uiState.hasLlmApiKey,
+            llmApiKeyMasked = uiState.llmApiKeyMasked,
+            hasAmapApiKey = uiState.hasAmapApiKey,
+            amapApiKeyMasked = uiState.amapApiKeyMasked,
+            isKeyStorePersistentEncrypted = uiState.isKeyStorePersistentEncrypted,
+            xhsLoginState = uiState.xhsLoginState,
+            dianpingLoginState = uiState.dianpingLoginState,
+            diagnostics = uiState.diagnostics,
+            isRunningDiagnostics = uiState.isRunningDiagnostics,
+            cacheStats = uiState.cacheStats,
+            hasDiagnosticReport = uiState.hasDiagnosticReport,
+            onSaveSettings = { nextConfig, llmKeyInput, amapKeyInput ->
+                viewModel.saveAllSettings(nextConfig, llmKeyInput, amapKeyInput)
+            },
+            onClearLlmKey = { viewModel.clearLlmApiKey() },
+            onClearAmapKey = { viewModel.clearAmapApiKey() },
+            onToggleXhs = { viewModel.updateDataSourceToggles(enableXhs = it) },
+            onToggleDianping = { viewModel.updateDataSourceToggles(enableDianping = it) },
+            onToggleCtrip = { viewModel.updateDataSourceToggles(enableCtrip = it) },
+            onToggleAmap = { viewModel.updateDataSourceToggles(enableAmap = it) },
             onToggleAttachGps = { enabled ->
                 if (enabled && !viewModel.hasLocationPermission()) {
                     locationPermissionLauncher.launch(
@@ -428,21 +467,22 @@ fun ChatScreen(viewModel: ChatViewModel) {
                         )
                     )
                 } else {
-                    viewModel.updateEdgeToggles(attachRequestGpsOnce = enabled)
+                    viewModel.updateDataSourceToggles(attachRequestGpsOnce = enabled)
                 }
             },
             onOpenPlatformAuthSheet = { platform ->
                 showSettingsSheet = false
                 viewModel.openPlatformChallengePreview(platform)
             },
-            onRetryEdgeAuth = { viewModel.ensureEdgeDeviceRegisteredAndFlush() },
-            onSaveBaseUrl = { viewModel.updateBaseUrl(it) },
-            onRefreshHealth = { viewModel.refreshHealth() },
+            onRunDiagnostics = { viewModel.runAllDiagnostics() },
+            onClearToolCache = { viewModel.clearToolCache() },
+            onClearAllCaches = { viewModel.clearAllCaches() },
+            onGetDiagnosticLogText = { viewModel.getSanitizedDiagnosticReportForCopy() },
             onDismiss = { showSettingsSheet = false }
         )
     }
 
-    // M2 Foreground WebView Challenge Promotion Drawer (same live WebView instance)
+    // Foreground WebView Challenge Promotion Drawer (same live WebView instance)
     val challenge = activeChallenge
     if (challenge != null) {
         PlatformChallengeSheet(
@@ -457,7 +497,7 @@ fun ChatScreen(viewModel: ChatViewModel) {
 @Composable
 private fun ChatTopBar(
     activeTitle: String,
-    reachable: Boolean?,
+    modelReady: Boolean,
     statusSubtext: String,
     pinCount: Int,
     showMenuButton: Boolean,
@@ -502,7 +542,11 @@ private fun ChatTopBar(
                         )
                     }
                 }
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(enabled = !modelReady, onClick = onOpenSettings)
+                ) {
                     Text(
                         text = activeTitle,
                         fontSize = 15.5.sp,
@@ -519,19 +563,15 @@ private fun ChatTopBar(
                             modifier = Modifier
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    when (reachable) {
-                                        true -> AccentGreen
-                                        false -> AccentRed
-                                        null -> InkMuted
-                                    }
-                                )
+                                .background(if (modelReady) AccentGreen else AccentAmber)
                         )
                         Text(
                             text = statusSubtext,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Medium,
-                            color = if (reachable == true) AccentGreen else InkMuted
+                            color = if (modelReady) AccentGreen else AccentAmber,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -587,14 +627,14 @@ private fun ChatTopBar(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(CanvasGray)
+                        .background(if (modelReady) CanvasGray else AccentAmberSoft)
                         .clickable(onClick = onOpenSettings),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Tune,
-                        contentDescription = "网关设置",
-                        tint = InkSecondary,
+                        contentDescription = "模型与数据源配置",
+                        tint = if (modelReady) InkSecondary else AccentAmber,
                         modifier = Modifier.size(17.dp)
                     )
                 }
@@ -604,14 +644,12 @@ private fun ChatTopBar(
     }
 }
 
-/**
- * Figma Screen 01: Location/context pill + Editorial Hero + 3 Elevated Scenario Cards + Resume Recent Thread.
- */
 @Composable
 private fun EmptyWelcomeState(
+    modelReady: Boolean,
     statusText: String,
-    reachable: Boolean?,
     latestSession: SessionThread?,
+    onOpenSettings: () -> Unit,
     onResumeSession: (String) -> Unit,
     onPromptSelected: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -622,9 +660,11 @@ private fun EmptyWelcomeState(
             .padding(horizontal = 16.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Location & Live Gateway Context Capsule
+        // Pure On-Device Runtime Context Capsule
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenSettings),
             shape = RoundedCornerShape(12.dp),
             color = PureWhite,
             shadowElevation = 1.5.dp,
@@ -641,11 +681,11 @@ private fun EmptyWelcomeState(
                 Icon(
                     imageVector = Icons.Outlined.LocationOn,
                     contentDescription = null,
-                    tint = if (reachable == false) AccentRed else AccentBlue,
+                    tint = if (modelReady) AccentBlue else AccentAmber,
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
-                    text = "智能探店与出行工作台",
+                    text = "纯端侧探店与出行工作台",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = InkPrimary
@@ -653,7 +693,7 @@ private fun EmptyWelcomeState(
                 Text(
                     text = "· $statusText",
                     fontSize = 11.sp,
-                    color = InkMuted,
+                    color = if (modelReady) InkMuted else AccentAmber,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -673,7 +713,7 @@ private fun EmptyWelcomeState(
                 letterSpacing = (-0.5).sp
             )
             Text(
-                text = "串联小红书食客真评、大众点评红黑榜、携程酒店口碑与高德实测路网，自主推理吃住行全链路方案。",
+                text = "本机直连小红书食客真评、大众点评红黑榜、携程酒店口碑与高德实测路网，零部署自主推理吃住行方案。",
                 fontSize = 13.sp,
                 color = InkSecondary,
                 lineHeight = 19.sp
@@ -922,6 +962,48 @@ private fun AssistantTurnBlock(
                 onInspectShop = onInspectShop
             )
         }
+
+        val usage = message.tokenUsage
+        if (!message.isStreaming && usage != null && usage.totalTokens > 0) {
+            TokenUsageFooter(usage = usage)
+        }
+    }
+}
+
+@Composable
+private fun TokenUsageFooter(usage: TurnTokenUsage) {
+    val totalText = formatTokensCompact(usage.totalTokens)
+    val inText = formatTokensCompact(usage.promptTokens)
+    val outText = formatTokensCompact(usage.completionTokens)
+    val cachePart = if (usage.cachedPromptTokens > 0) {
+        " · 缓存命中 ${formatTokensCompact(usage.cachedPromptTokens)}"
+    } else ""
+    val roundsPart = if (usage.rounds > 0) " · ${usage.rounds} 轮" else ""
+    val costPart = usage.estimatedCostYuan?.let { c ->
+        " · 约 ¥${String.format(Locale.US, "%.4f", c).trimEnd('0').trimEnd('.')}"
+    }.orEmpty()
+
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(PureWhite)
+            .border(1.dp, BorderGray, RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "本次约 $totalText tokens（输入 $inText · 输出 $outText$cachePart$roundsPart）$costPart",
+            fontSize = 10.5.sp,
+            color = InkMuted
+        )
+    }
+}
+
+private fun formatTokensCompact(count: Int): String {
+    return if (count >= 1000) {
+        String.format(Locale.US, "%.1fk", count / 1000.0)
+    } else {
+        count.toString()
     }
 }
 
@@ -945,7 +1027,6 @@ private fun ComposerBar(
             .background(PureWhite)
     ) {
         HorizontalDivider(color = BorderGray)
-        // Quick context & pinboard chips rail
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -976,7 +1057,6 @@ private fun ComposerBar(
             QuickAppendChip("避开打烊") { onAppendChip("按营业时间排防跑空") }
         }
 
-        // Floating Pill Input Row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1069,7 +1149,7 @@ private fun QuickAppendChip(label: String, onClick: () -> Unit) {
 private fun SessionHistoryDrawerContent(
     sessions: List<SessionThread>,
     activeSessionId: String,
-    reachable: Boolean?,
+    modelReady: Boolean,
     statusText: String,
     onNewChat: () -> Unit,
     onSelectSession: (String) -> Unit,
@@ -1089,9 +1169,9 @@ private fun SessionHistoryDrawerContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(
-                    text = "食途 Agent",
+                    text = "食途 · Where-In",
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     color = InkPrimary
@@ -1099,7 +1179,7 @@ private fun SessionHistoryDrawerContent(
                 Text(
                     text = statusText,
                     fontSize = 10.5.sp,
-                    color = if (reachable == true) AccentGreen else InkMuted,
+                    color = if (modelReady) AccentGreen else AccentAmber,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

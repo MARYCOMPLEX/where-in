@@ -14,73 +14,99 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.foodagent.app.BuildConfig
+import com.foodagent.app.core.agent.AgentForegroundNotifier
+import com.foodagent.app.core.agent.AgentForegroundService
+import com.foodagent.app.core.agent.AgentTurnRequest
+import com.foodagent.app.core.agent.DiagnosticReportStore
+import com.foodagent.app.core.agent.OnDeviceAgentEngine
+import com.foodagent.app.core.agent.OpenAiCompatibleLlmClient
 import com.foodagent.app.core.edge.ActiveWebViewChallenge
-import com.foodagent.app.core.edge.CallLedgerStore
-import com.foodagent.app.core.edge.DeviceAuthStore
-import com.foodagent.app.core.edge.DeviceCredentials
-import com.foodagent.app.core.edge.EdgeToolTransport
-import com.foodagent.app.core.edge.IncomingClientToolCall
 import com.foodagent.app.core.edge.IsolatedWebViewEngine
-import com.foodagent.app.core.edge.LiveWebViewExtractionDriver
-import com.foodagent.app.core.edge.OnDeviceCtripRunner
-import com.foodagent.app.core.edge.OnDeviceDianpingRunner
-import com.foodagent.app.core.edge.OnDeviceToolRouter
-import com.foodagent.app.core.edge.OnDeviceXhsRunner
-import com.foodagent.app.core.edge.ServerAdjudicationResponse
 import com.foodagent.app.core.model.AppConfig
+import com.foodagent.app.core.model.CacheStats
 import com.foodagent.app.core.model.ChatMessage
-import com.foodagent.app.core.model.ConnectorBadge
+import com.foodagent.app.core.model.DiagnosticItem
+import com.foodagent.app.core.model.DiagnosticStatus
 import com.foodagent.app.core.model.MessageRole
 import com.foodagent.app.core.model.PinnedShop
+import com.foodagent.app.core.model.PlatformLoginState
 import com.foodagent.app.core.model.RestaurantCard
 import com.foodagent.app.core.model.SessionThread
 import com.foodagent.app.core.model.ShopHashUtils
 import com.foodagent.app.core.model.SubTaskItem
 import com.foodagent.app.core.model.ToolStep
 import com.foodagent.app.core.model.ToolStepStatus
-import com.foodagent.app.core.network.FoodAgentApiClient
+import com.foodagent.app.core.model.TurnMemorySummary
+import com.foodagent.app.core.model.TurnTokenUsage
 import com.foodagent.app.core.network.JsonMappers
 import com.foodagent.app.core.network.JsonMappers.optCleanString
 import com.foodagent.app.core.network.SseFrame
+import com.foodagent.app.core.storage.LocalAgentDatabase
 import com.foodagent.app.core.storage.LocalRepository
+import com.foodagent.app.core.storage.SecretKeyStore
+import com.foodagent.app.core.tools.OnDeviceToolRegistry
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.util.UUID
 import kotlin.coroutines.resume
 
 data class ChatUiState(
     val isInitialized: Boolean = false,
-    val config: AppConfig = AppConfig(deviceId = ""),
-    val backendReachable: Boolean? = null,
-    val backendStatusText: String = "正在检测后端连接…",
-    val connectors: List<ConnectorBadge> = emptyList(),
-    val isCheckingHealth: Boolean = false,
+    val config: AppConfig = AppConfig(),
+    val hasLlmApiKey: Boolean = false,
+    val llmApiKeyMasked: String = "未配置",
+    val hasAmapApiKey: Boolean = false,
+    val amapApiKeyMasked: String = "未配置",
+    val isKeyStorePersistentEncrypted: Boolean = true,
+    val xhsLoginState: PlatformLoginState = PlatformLoginState(
+        platform = "xhs",
+        hasSessionCookies = false,
+        statusLabel = "未检测到本机登录态"
+    ),
+    val dianpingLoginState: PlatformLoginState = PlatformLoginState(
+        platform = "dianping",
+        hasSessionCookies = false,
+        statusLabel = "未检测到本机登录态"
+    ),
+    val diagnostics: List<DiagnosticItem> = defaultDiagnostics(),
+    val isRunningDiagnostics: Boolean = false,
+    val cacheStats: CacheStats = CacheStats(),
+    val hasDiagnosticReport: Boolean = false,
     val sessions: List<SessionThread> = emptyList(),
     val activeSessionId: String = newDraftId(),
+    val activeTurnMemories: List<TurnMemorySummary> = emptyList(),
     val messages: List<ChatMessage> = emptyList(),
     val isStreaming: Boolean = false,
     val pinnedShops: List<PinnedShop> = emptyList(),
     val attachPinboardOnSend: Boolean = true,
     val inspectingShop: RestaurantCard? = null,
-    val edgeDeviceId: String = "",
-    val edgeRegistered: Boolean = false,
-    val edgeStatusMessage: String = "端侧 P-256 凭证初始化中…",
-    val pendingEdgeCalls: List<IncomingClientToolCall> = emptyList(),
-    val gpsNotice: String? = null
+    val gpsNotice: String? = null,
+    val statusNotice: String? = null
 ) {
     companion object {
         fun newDraftId(): String = "draft_${UUID.randomUUID().toString().take(8)}"
+
+        fun newSessionId(): String = "sess_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+
+        fun defaultDiagnostics(): List<DiagnosticItem> = listOf(
+            DiagnosticItem(id = "llm", title = "大模型与工具调用", status = DiagnosticStatus.IDLE, message = "点击下方按钮检测 Key、模型与 tool_calls"),
+            DiagnosticItem(id = "amap", title = "高德 Web 服务", status = DiagnosticStatus.IDLE, message = "点击检测高德 Key 类型与天气接口"),
+            DiagnosticItem(id = "ctrip", title = "携程酒店数据源", status = DiagnosticStatus.IDLE, message = "免 Key · 点击检测城市接口连通性"),
+            DiagnosticItem(id = "xhs_dianping", title = "小红书 / 大众点评登录态", status = DiagnosticStatus.IDLE, message = "本机 WebView 沙箱 Cookie 状态")
+        )
     }
 }
 
@@ -88,185 +114,369 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appContext = application.applicationContext
     private val repo = LocalRepository(appContext)
-    private val apiClient = FoodAgentApiClient()
-    private val deviceAuthStore = DeviceAuthStore(appContext)
-    private val callLedger = CallLedgerStore(File(appContext.filesDir, "food_agent_store/edge_call_ledger.json"))
+    private val secretKeyStore = SecretKeyStore(appContext)
+    private val agentDb = LocalAgentDatabase(appContext)
     private val webViewEngine = IsolatedWebViewEngine(appContext)
-    private val webViewDriver = LiveWebViewExtractionDriver(webViewEngine)
-    private val ctripRunner = OnDeviceCtripRunner()
-    private val xhsRunner = OnDeviceXhsRunner(webViewDriver)
-    private val dianpingRunner = OnDeviceDianpingRunner(webViewDriver)
-    private var cachedEdgeCredentials: DeviceCredentials? = null
+    private val toolRegistry = OnDeviceToolRegistry.createDefault(
+        cacheStore = agentDb,
+        secretKeyStore = secretKeyStore,
+        webViewEngine = webViewEngine
+    )
+    private val llmClient = OpenAiCompatibleLlmClient(secretKeyStore = secretKeyStore)
+    private val diagnosticStore = DiagnosticReportStore(secretRedactor = { secretKeyStore.redact(it) })
+
+    private val foregroundNotifier = object : AgentForegroundNotifier {
+        override fun onTurnStarted(queryTitle: String, stepText: String) {
+            runCatching {
+                AgentForegroundService.start(
+                    context = appContext,
+                    stepTitle = stepText.ifBlank { "食途正在端侧调研" },
+                    stepDetail = queryTitle
+                )
+            }
+        }
+
+        override fun onStepUpdated(stepText: String) {
+            runCatching {
+                AgentForegroundService.updateProgress(
+                    context = appContext,
+                    stepTitle = "食途正在端侧调研",
+                    stepDetail = stepText,
+                    needsReturnToApp = false
+                )
+            }
+        }
+
+        override fun onWebViewPausedInBackground(platformLabel: String) {
+            runCatching {
+                AgentForegroundService.updateProgress(
+                    context = appContext,
+                    stepTitle = "需要回到食途继续采集$platformLabel",
+                    stepDetail = "点击通知返回应用后自动续跑",
+                    needsReturnToApp = true
+                )
+            }
+        }
+
+        override fun onTurnFinished() {
+            runCatching {
+                AgentForegroundService.stop(appContext)
+            }
+        }
+    }
+
+    private val agentEngine = OnDeviceAgentEngine(
+        llmClient = llmClient,
+        toolExecutor = toolRegistry,
+        shopProfileSink = { records ->
+            withContext(Dispatchers.IO) {
+                agentDb.upsertShopProfiles(records)
+            }
+        },
+        diagnosticStore = diagnosticStore,
+        webViewStopper = { webViewEngine.stopActiveLoading() },
+        foregroundNotifier = foregroundNotifier
+    )
 
     val activeChallenge: StateFlow<ActiveWebViewChallenge?> = webViewEngine.activeChallenge
 
-    private val edgeToolRouter: OnDeviceToolRouter by lazy {
-        OnDeviceToolRouter(
-            ledger = callLedger,
-            runners = listOf(ctripRunner, xhsRunner, dianpingRunner),
-            transport = object : EdgeToolTransport {
-                private fun requireCreds(): Pair<String, String> {
-                    val baseUrl = _uiState.value.config.baseUrl
-                    val token = cachedEdgeCredentials?.deviceToken
-                        ?: deviceAuthStore.getCachedCredentials(baseUrl)?.deviceToken
-                        ?: throw IllegalStateException("Edge device_token not ready")
-                    return baseUrl to token
-                }
-
-                override suspend fun sendAck(
-                    callId: String,
-                    sessionId: String,
-                    clientStateSeq: Long,
-                    queued: Boolean
-                ): ServerAdjudicationResponse {
-                    val (baseUrl, token) = requireCreds()
-                    return apiClient.ackClientTool(baseUrl, token, callId, sessionId, clientStateSeq, queued)
-                }
-
-                override suspend fun sendState(
-                    callId: String,
-                    sessionId: String,
-                    state: String,
-                    clientStateSeq: Long,
-                    heartbeat: Boolean
-                ): ServerAdjudicationResponse {
-                    val (baseUrl, token) = requireCreds()
-                    return apiClient.updateClientToolState(baseUrl, token, callId, sessionId, state, clientStateSeq, heartbeat)
-                }
-
-                override suspend fun sendResult(
-                    callId: String,
-                    sessionId: String,
-                    resultStatus: String,
-                    errorCode: String?,
-                    payload: JSONObject
-                ): ServerAdjudicationResponse {
-                    val (baseUrl, token) = requireCreds()
-                    return apiClient.submitClientToolResult(baseUrl, token, callId, sessionId, resultStatus, errorCode, payload)
-                }
-
-                override suspend fun fetchPendingCalls(sessionId: String): List<IncomingClientToolCall> {
-                    val (baseUrl, token) = requireCreds()
-                    return apiClient.fetchPendingClientTools(baseUrl, token, sessionId)
-                }
-            },
-            onStatusUpdate = { hint ->
-                _uiState.update { it.copy(edgeStatusMessage = hint) }
-            }
-        )
-    }
-
-    private val _uiState = MutableStateFlow(ChatUiState())
+    private val _uiState = MutableStateFlow(
+        ChatUiState(isKeyStorePersistentEncrypted = secretKeyStore.isPersistentEncrypted)
+    )
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
     private var activeStreamJob: Job? = null
 
     init {
+        AgentForegroundService.onStopRequested = {
+            stopStreaming()
+        }
+        webViewEngine.setOnBackgroundSuspendedListener { _, platformLabel ->
+            if (!_uiState.value.isStreaming) {
+                foregroundNotifier.onWebViewPausedInBackground(platformLabel)
+            }
+        }
+
         viewModelScope.launch {
             val loadedConfig = repo.loadConfig()
             val loadedPins = repo.loadPinnedShops()
             val loadedSessions = repo.loadAllSessions()
-            val localEdgeDevId = deviceAuthStore.getOrCreateDeviceId()
+            val stats = withContext(Dispatchers.IO) { agentDb.getCacheStats() }
+            val xhsState = toolRegistry.checkWebViewLoginState("xhs")
+            val dpState = toolRegistry.checkWebViewLoginState("dianping")
 
             _uiState.update {
                 it.copy(
                     isInitialized = true,
                     config = loadedConfig,
+                    hasLlmApiKey = secretKeyStore.hasLlmApiKey(),
+                    llmApiKeyMasked = secretKeyStore.maskForUiDisplay(secretKeyStore.getLlmApiKey()),
+                    hasAmapApiKey = secretKeyStore.hasAmapApiKey(),
+                    amapApiKeyMasked = secretKeyStore.maskForUiDisplay(secretKeyStore.getAmapApiKey()),
+                    isKeyStorePersistentEncrypted = secretKeyStore.isPersistentEncrypted,
+                    xhsLoginState = xhsState,
+                    dianpingLoginState = dpState,
+                    cacheStats = stats,
+                    hasDiagnosticReport = diagnosticStore.hasReport(),
                     pinnedShops = loadedPins,
-                    sessions = loadedSessions,
-                    edgeDeviceId = localEdgeDevId
+                    sessions = loadedSessions
                 )
             }
-            refreshHealth()
-            ensureEdgeDeviceRegisteredAndFlush()
         }
     }
 
-    fun ensureEdgeDeviceRegisteredAndFlush() {
-        val cfg = _uiState.value.config
+    fun onAppForegroundChanged(isForeground: Boolean) {
+        webViewEngine.setAppForeground(isForeground)
+        if (isForeground) {
+            refreshPlatformLoginStates()
+        }
+    }
+
+    fun refreshSettingsPanelState() {
         viewModelScope.launch {
-            val res = runCatching {
-                deviceAuthStore.ensureRegistered(
-                    baseUrl = cfg.baseUrl,
-                    appVersion = BuildConfig.VERSION_NAME,
-                    registerCall = { devId, pubPem, nonce, sig, ver ->
-                        apiClient.registerDevice(cfg.baseUrl, devId, pubPem, nonce, sig, ver)
-                    },
-                    challengeCall = { devId ->
-                        apiClient.createRecoveryChallenge(cfg.baseUrl, devId)
-                    },
-                    recoverCall = { devId, ch, sig ->
-                        apiClient.recoverDeviceToken(cfg.baseUrl, devId, ch, sig)
-                    }
+            val stats = withContext(Dispatchers.IO) { agentDb.getCacheStats() }
+            val xhsState = toolRegistry.checkWebViewLoginState("xhs")
+            val dpState = toolRegistry.checkWebViewLoginState("dianping")
+            _uiState.update {
+                it.copy(
+                    hasLlmApiKey = secretKeyStore.hasLlmApiKey(),
+                    llmApiKeyMasked = secretKeyStore.maskForUiDisplay(secretKeyStore.getLlmApiKey()),
+                    hasAmapApiKey = secretKeyStore.hasAmapApiKey(),
+                    amapApiKeyMasked = secretKeyStore.maskForUiDisplay(secretKeyStore.getAmapApiKey()),
+                    isKeyStorePersistentEncrypted = secretKeyStore.isPersistentEncrypted,
+                    xhsLoginState = xhsState,
+                    dianpingLoginState = dpState,
+                    cacheStats = stats,
+                    hasDiagnosticReport = diagnosticStore.hasReport()
                 )
             }
-            res.onSuccess { creds ->
-                cachedEdgeCredentials = creds
-                val flushed = runCatching { edgeToolRouter.flushPendingUploads() }.getOrDefault(0)
-                val suffix = if (flushed > 0) " · 已补传 $flushed 项待传结果" else ""
-                _uiState.update {
-                    it.copy(
-                        edgeDeviceId = creds.deviceId,
-                        edgeRegistered = true,
-                        edgeStatusMessage = "EC P-256 凭证已激活$suffix"
-                    )
-                }
-                val activeSid = _uiState.value.activeSessionId
-                if (!activeSid.startsWith("draft_")) {
-                    syncPendingEdgeCalls(activeSid)
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        edgeRegistered = false,
-                        edgeStatusMessage = "端侧注册待重连 (${err.message?.take(36) ?: "离线"})"
-                    )
-                }
-            }
         }
     }
 
-    fun syncPendingEdgeCalls(sessionId: String = _uiState.value.activeSessionId) {
-        if (sessionId.startsWith("draft_") || cachedEdgeCredentials == null) return
+    private fun refreshPlatformLoginStates() {
+        val xhsState = toolRegistry.checkWebViewLoginState("xhs")
+        val dpState = toolRegistry.checkWebViewLoginState("dianping")
+        _uiState.update {
+            it.copy(
+                xhsLoginState = xhsState,
+                dianpingLoginState = dpState
+            )
+        }
+    }
+
+    fun saveAllSettings(
+        nextConfig: AppConfig,
+        llmApiKeyInput: String? = null,
+        amapApiKeyInput: String? = null
+    ) {
+        val sanitizedUrl = nextConfig.llmBaseUrl.trim().removeSuffix("/")
+            .ifEmpty { AppConfig.DEFAULT_LLM_BASE_URL }
+        val sanitized = nextConfig.copy(
+            llmBaseUrl = sanitizedUrl,
+            llmModel = nextConfig.llmModel.trim().ifEmpty { AppConfig.DEFAULT_LLM_MODEL },
+            temperature = nextConfig.temperature.coerceIn(0.0, 2.0),
+            maxRounds = nextConfig.maxRounds.coerceIn(1, 20),
+            maxInputTokens = nextConfig.maxInputTokens.coerceIn(8_000, 1_000_000),
+            runTimeoutSec = nextConfig.runTimeoutSec.coerceIn(30, 900),
+            dailyWebViewQuota = nextConfig.dailyWebViewQuota.coerceAtLeast(0),
+            webViewCooldownMs = nextConfig.webViewCooldownMs.coerceIn(0L, 10_000L),
+            userPreferences = nextConfig.userPreferences.trim(),
+            inputPricePer1MTokensYuan = nextConfig.inputPricePer1MTokensYuan?.takeIf { it >= 0.0 },
+            outputPricePer1MTokensYuan = nextConfig.outputPricePer1MTokensYuan?.takeIf { it >= 0.0 }
+        )
+
+        if (!llmApiKeyInput.isNullOrBlank()) {
+            secretKeyStore.setLlmApiKey(llmApiKeyInput)
+        }
+        if (!amapApiKeyInput.isNullOrBlank()) {
+            secretKeyStore.setAmapApiKey(amapApiKeyInput)
+        }
+
+        // Update UI state synchronously BEFORE launching disk IO so immediate callers
+        // such as `runAllDiagnostics()` always read the freshly saved config and key state.
+        _uiState.update {
+            it.copy(
+                config = sanitized,
+                hasLlmApiKey = secretKeyStore.hasLlmApiKey(),
+                llmApiKeyMasked = secretKeyStore.maskForUiDisplay(secretKeyStore.getLlmApiKey()),
+                hasAmapApiKey = secretKeyStore.hasAmapApiKey(),
+                amapApiKeyMasked = secretKeyStore.maskForUiDisplay(secretKeyStore.getAmapApiKey()),
+                gpsNotice = null,
+                statusNotice = null
+            )
+        }
+
         viewModelScope.launch {
-            val pending = edgeToolRouter.syncPendingCallsFromServer(sessionId)
-            _uiState.update { it.copy(pendingEdgeCalls = pending) }
+            repo.saveConfig(sanitized)
+            val stats = withContext(Dispatchers.IO) { agentDb.getCacheStats() }
+            _uiState.update { it.copy(cacheStats = stats) }
         }
     }
 
-    fun resumePendingEdgeCall(call: IncomingClientToolCall) {
-        viewModelScope.launch {
-            edgeToolRouter.handleIncomingCall(call)
-            syncPendingEdgeCalls(call.sessionId)
+    fun clearLlmApiKey() {
+        secretKeyStore.setLlmApiKey("")
+        _uiState.update {
+            it.copy(
+                hasLlmApiKey = false,
+                llmApiKeyMasked = "未配置"
+            )
         }
     }
 
-    fun cancelPendingEdgeCall(call: IncomingClientToolCall) {
-        viewModelScope.launch {
-            edgeToolRouter.cancelCallByUser(call.callId, call.sessionId)
-            syncPendingEdgeCalls(call.sessionId)
+    fun clearAmapApiKey() {
+        secretKeyStore.setAmapApiKey("")
+        _uiState.update {
+            it.copy(
+                hasAmapApiKey = false,
+                amapApiKeyMasked = "未配置"
+            )
         }
     }
 
-    fun updateEdgeToggles(
-        enableEdgeCtrip: Boolean? = null,
-        enableEdgeXhs: Boolean? = null,
-        enableEdgeDianping: Boolean? = null,
-        enableEdgeGeoDebug: Boolean? = null,
+    fun updateDataSourceToggles(
+        enableXhs: Boolean? = null,
+        enableDianping: Boolean? = null,
+        enableCtrip: Boolean? = null,
+        enableAmap: Boolean? = null,
         attachRequestGpsOnce: Boolean? = null
     ) {
         viewModelScope.launch {
             val cur = _uiState.value.config
             val next = cur.copy(
-                enableEdgeCtrip = enableEdgeCtrip ?: cur.enableEdgeCtrip,
-                enableEdgeXhs = enableEdgeXhs ?: cur.enableEdgeXhs,
-                enableEdgeDianping = enableEdgeDianping ?: cur.enableEdgeDianping,
-                enableEdgeGeoDebug = enableEdgeGeoDebug ?: cur.enableEdgeGeoDebug,
+                enableXhs = enableXhs ?: cur.enableXhs,
+                enableDianping = enableDianping ?: cur.enableDianping,
+                enableCtrip = enableCtrip ?: cur.enableCtrip,
+                enableAmap = enableAmap ?: cur.enableAmap,
                 attachRequestGpsOnce = attachRequestGpsOnce ?: cur.attachRequestGpsOnce
             )
             repo.saveConfig(next)
             _uiState.update { it.copy(config = next, gpsNotice = null) }
         }
+    }
+
+    fun runAllDiagnostics() {
+        if (_uiState.value.isRunningDiagnostics) return
+        val cfg = _uiState.value.config
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isRunningDiagnostics = true,
+                    diagnostics = listOf(
+                        DiagnosticItem("llm", "大模型与工具调用", DiagnosticStatus.CHECKING, "正在验证 Key、模型名与 tool_calls…"),
+                        DiagnosticItem("amap", "高德 Web 服务", DiagnosticStatus.CHECKING, "正在测试天气接口与 Key 类型…"),
+                        DiagnosticItem("ctrip", "携程酒店数据源", DiagnosticStatus.CHECKING, "正在探测携程城市关键词接口…"),
+                        DiagnosticItem("xhs_dianping", "小红书 / 大众点评登录态", DiagnosticStatus.CHECKING, "正在检查本机 WebView 沙箱登录态…")
+                    )
+                )
+            }
+
+            val results = coroutineScope {
+                val llmDeferred = async(Dispatchers.IO) {
+                    runCatching { agentEngine.probeLlm(cfg) }.getOrElse { err ->
+                        DiagnosticItem(
+                            id = "llm",
+                            title = "大模型与工具调用",
+                            status = DiagnosticStatus.ERROR,
+                            message = secretKeyStore.redact(err.message ?: "检测失败")
+                        )
+                    }
+                }
+                val amapDeferred = async(Dispatchers.IO) {
+                    runCatching { toolRegistry.probeAmap() }.getOrElse { err ->
+                        DiagnosticItem(
+                            id = "amap",
+                            title = "高德 Web 服务",
+                            status = DiagnosticStatus.ERROR,
+                            message = secretKeyStore.redact(err.message ?: "高德检测异常")
+                        )
+                    }
+                }
+                val ctripDeferred = async(Dispatchers.IO) {
+                    runCatching { toolRegistry.probeCtrip() }.getOrElse { err ->
+                        DiagnosticItem(
+                            id = "ctrip",
+                            title = "携程酒店数据源",
+                            status = DiagnosticStatus.ERROR,
+                            message = secretKeyStore.redact(err.message ?: "携程检测异常")
+                        )
+                    }
+                }
+                val webViewDeferred = async(Dispatchers.Main) {
+                    val xhs = toolRegistry.checkWebViewLoginState("xhs")
+                    val dp = toolRegistry.checkWebViewLoginState("dianping")
+                    val status = when {
+                        xhs.hasSessionCookies && dp.hasSessionCookies -> DiagnosticStatus.OK
+                        xhs.hasSessionCookies || dp.hasSessionCookies -> DiagnosticStatus.WARN
+                        else -> DiagnosticStatus.WARN
+                    }
+                    val item = DiagnosticItem(
+                        id = "xhs_dianping",
+                        title = "小红书 / 大众点评登录态",
+                        status = status,
+                        message = "小红书：${xhs.statusLabel} ｜ 大众点评：${dp.statusLabel}"
+                    )
+                    Triple(item, xhs, dp)
+                }
+
+                val (webDiag, xhsState, dpState) = webViewDeferred.await()
+                val diagList = listOf(
+                    llmDeferred.await(),
+                    amapDeferred.await(),
+                    ctripDeferred.await(),
+                    webDiag
+                )
+                Triple(diagList, xhsState, dpState)
+            }
+
+            val stats = withContext(Dispatchers.IO) { agentDb.getCacheStats() }
+            _uiState.update {
+                it.copy(
+                    isRunningDiagnostics = false,
+                    diagnostics = results.first,
+                    xhsLoginState = results.second,
+                    dianpingLoginState = results.third,
+                    cacheStats = stats
+                )
+            }
+        }
+    }
+
+    fun clearToolCache() {
+        viewModelScope.launch {
+            val stats = withContext(Dispatchers.IO) {
+                agentDb.clearToolCache()
+                agentDb.getCacheStats()
+            }
+            _uiState.update {
+                it.copy(
+                    cacheStats = stats,
+                    statusNotice = "已清空本地工具缓存（保留历史店铺档案与预选车）"
+                )
+            }
+        }
+    }
+
+    fun clearAllCaches() {
+        viewModelScope.launch {
+            val stats = withContext(Dispatchers.IO) {
+                agentDb.clearAllCaches()
+                agentDb.getCacheStats()
+            }
+            _uiState.update {
+                it.copy(
+                    cacheStats = stats,
+                    statusNotice = "已清空全部本地工具缓存与历史店铺档案"
+                )
+            }
+        }
+    }
+
+    fun getSanitizedDiagnosticReportForCopy(): String {
+        return secretKeyStore.redact(diagnosticStore.getLatestSanitizedReport())
+    }
+
+    fun dismissStatusNotice() {
+        _uiState.update { it.copy(statusNotice = null, gpsNotice = null) }
     }
 
     fun openPlatformChallengePreview(platform: String) {
@@ -279,15 +489,32 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             val opened = webViewEngine.openInteractiveSessionSheet(platform, targetUrl)
             if (!opened) {
                 _uiState.update {
-                    it.copy(edgeStatusMessage = "该平台正在执行端侧采集，请等待当前任务完成后再打开预登录")
+                    it.copy(statusNotice = "该平台正在执行端侧采集，请等待当前步骤完成后再打开预登录")
                 }
             }
         }
     }
 
-    fun onChallengeContinue() = webViewEngine.notifyUserContinue()
-    fun onChallengeRetry() = webViewEngine.notifyUserRetry()
-    fun onChallengeCancel() = webViewEngine.notifyUserCancelled()
+    fun onChallengeContinue() {
+        webViewEngine.notifyUserContinue()
+        scheduleLoginStateRefresh()
+    }
+
+    fun onChallengeRetry() {
+        webViewEngine.notifyUserRetry()
+    }
+
+    fun onChallengeCancel() {
+        webViewEngine.notifyUserCancelled()
+        scheduleLoginStateRefresh()
+    }
+
+    private fun scheduleLoginStateRefresh() {
+        viewModelScope.launch {
+            delay(250L)
+            refreshPlatformLoginStates()
+        }
+    }
 
     fun hasLocationPermission(): Boolean {
         val fineGranted = ContextCompat.checkSelfPermission(
@@ -310,9 +537,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     config = next,
                     gpsNotice = if (granted) {
-                        "已授予手机定位权限：仅在发送提问时按需读取新鲜 WGS84 坐标，绝不落盘。"
+                        "已授予手机定位权限：仅在提问时读取 2 分钟内新鲜 WGS84 坐标并本机转 GCJ-02 供高德算路，绝不落盘、绝不发给 LLM。"
                     } else {
-                        "未授予手机定位权限，请在输入框直接说明你的出发地或酒店名（绝不使用服务器IP猜测）。"
+                        "未授予手机定位权限，请在输入框直接说明出发地或酒店名。"
                     }
                 )
             }
@@ -320,84 +547,27 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        if (AgentForegroundService.onStopRequested != null) {
+            AgentForegroundService.onStopRequested = null
+        }
+        agentEngine.cancelActiveTurn()
+        webViewEngine.setOnBackgroundSuspendedListener(null)
         webViewEngine.destroyAll()
+        runCatching { AgentForegroundService.stop(appContext) }
+        runCatching { agentDb.close() }
         super.onCleared()
-    }
-
-    private fun buildAdvertisedCapabilities(cfg: AppConfig): JSONArray {
-        val arr = JSONArray()
-        if (cfg.enableEdgeCtrip) {
-            // Honest M1 scope: anonymous hotel name/ID suggestion only.
-            // Full price/room-availability search stays on cloud Ctrip MCP.
-            arr.put(
-                JSONObject().apply {
-                    put("capabilityId", "ctrip.hotel.suggest")
-                    put("schemaVersions", JSONArray(listOf("1.0")))
-                    put("maxConcurrency", 2)
-                    put("interactiveAuth", false)
-                }
-            )
-        }
-        if (cfg.enableEdgeXhs) {
-            arr.put(
-                JSONObject().apply {
-                    put("capabilityId", "xhs.notes.search")
-                    put("schemaVersions", JSONArray(listOf("1.0")))
-                    put("maxConcurrency", 1)
-                    put("interactiveAuth", true)
-                }
-            )
-            arr.put(
-                JSONObject().apply {
-                    put("capabilityId", "xhs.comments.search")
-                    put("schemaVersions", JSONArray(listOf("1.0")))
-                    put("maxConcurrency", 1)
-                    put("interactiveAuth", true)
-                }
-            )
-        }
-        if (cfg.enableEdgeDianping) {
-            arr.put(
-                JSONObject().apply {
-                    put("capabilityId", "dianping.shop.search")
-                    put("schemaVersions", JSONArray(listOf("1.0")))
-                    put("maxConcurrency", 1)
-                    put("interactiveAuth", true)
-                }
-            )
-            arr.put(
-                JSONObject().apply {
-                    put("capabilityId", "dianping.shop.detail")
-                    put("schemaVersions", JSONArray(listOf("1.0")))
-                    put("maxConcurrency", 1)
-                    put("interactiveAuth", true)
-                }
-            )
-        }
-        if (cfg.enableEdgeGeoDebug) {
-            arr.put(
-                JSONObject().apply {
-                    put("capabilityId", "geo.distance.matrix")
-                    put("schemaVersions", JSONArray(listOf("1.0")))
-                    put("maxConcurrency", 2)
-                    put("interactiveAuth", false)
-                }
-            )
-        }
-        return arr
     }
 
     @SuppressLint("MissingPermission")
     private suspend fun tryReadOneShotWgs84Gps(): Pair<Double, Double>? {
         if (!hasLocationPermission()) {
             _uiState.update {
-                it.copy(gpsNotice = "未开启手机定位权限，请在输入框直接输入你的出发地或酒店名（绝不使用服务器IP猜测）。")
+                it.copy(gpsNotice = "未开启手机定位权限，请在输入框直接输入出发地或酒店名。")
             }
             return null
         }
         val lm = appContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
         val nowMs = System.currentTimeMillis()
-        // Reject stale cached fixes older than 2 minutes
         val freshCached = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
             .mapNotNull { provider -> runCatching { lm.getLastKnownLocation(provider) }.getOrNull() }
             .filter { loc -> loc.time > 0L && (nowMs - loc.time) <= MAX_GPS_FIX_AGE_MS }
@@ -406,7 +576,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             return freshCached.latitude to freshCached.longitude
         }
 
-        // Request an active one-shot fix with a strict 4s upper bound
         val provider = when {
             runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false) ->
                 LocationManager.GPS_PROVIDER
@@ -415,7 +584,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             else -> null
         } ?: run {
             _uiState.update {
-                it.copy(gpsNotice = "手机定位服务未开启或暂无可用卫星/网络定位，请直接在输入框说明出发地。")
+                it.copy(gpsNotice = "手机定位服务未开启或暂无可用定位，本次已按无起点模式继续。")
             }
             return null
         }
@@ -426,7 +595,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         _uiState.update {
-            it.copy(gpsNotice = "暂未获取到 2 分钟内的新鲜 GPS 定位，本次已按无起点模式继续（你也可以直接输入出发地）。")
+            it.copy(gpsNotice = "暂未获取到 2 分钟内的新鲜 GPS 定位，本次已按无起点模式继续。")
         }
         return null
     }
@@ -472,45 +641,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    companion object {
-        private const val MAX_GPS_FIX_AGE_MS = 120_000L
-        private const val ONE_SHOT_GPS_TIMEOUT_MS = 4_000L
-    }
-
-    fun refreshHealth() {
-        val cfg = _uiState.value.config
-        if (cfg.deviceId.isBlank()) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isCheckingHealth = true) }
-            val res = apiClient.checkHealthAndConnectors(cfg.baseUrl, cfg.deviceId)
-            _uiState.update {
-                it.copy(
-                    isCheckingHealth = false,
-                    backendReachable = res.reachable,
-                    backendStatusText = res.message,
-                    connectors = res.connectors
-                )
-            }
-        }
-    }
-
-    fun updateBaseUrl(newBaseUrl: String) {
-        val cleaned = newBaseUrl.trim().removeSuffix("/")
-        if (cleaned.isEmpty()) return
-        val normalized = if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) {
-            cleaned
-        } else {
-            "http://$cleaned"
-        }
-        viewModelScope.launch {
-            val nextCfg = _uiState.value.config.copy(baseUrl = normalized)
-            repo.saveConfig(nextCfg)
-            _uiState.update { it.copy(config = nextCfg) }
-            refreshHealth()
-            ensureEdgeDeviceRegisteredAndFlush()
-        }
-    }
-
     fun toggleAttachPinboard(enabled: Boolean) {
         _uiState.update { it.copy(attachPinboardOnSend = enabled) }
     }
@@ -532,33 +662,24 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val existingIdx = current.indexOfFirst {
             it.id == card.id || ShopHashUtils.normalizeDedupKey(it.name) == normName
         }
-        val added: Boolean
-        val targetPin: PinnedShop
         if (existingIdx >= 0) {
-            targetPin = current.removeAt(existingIdx)
-            added = false
+            current.removeAt(existingIdx)
         } else {
-            targetPin = card.toPinnedShop()
-            current.add(0, targetPin)
-            added = true
+            current.add(0, card.toPinnedShop())
         }
         _uiState.update { it.copy(pinnedShops = current) }
-        val cfg = _uiState.value.config
         viewModelScope.launch {
             repo.savePinnedShops(current)
-            apiClient.syncFavoriteToBackend(cfg.baseUrl, cfg.deviceId, targetPin, added)
         }
     }
 
     fun removePinnedShop(shopId: String) {
         val current = _uiState.value.pinnedShops.toMutableList()
-        val removed = current.firstOrNull { it.id == shopId } ?: return
-        current.removeAll { it.id == shopId }
+        val removed = current.removeAll { it.id == shopId }
+        if (!removed) return
         _uiState.update { it.copy(pinnedShops = current) }
-        val cfg = _uiState.value.config
         viewModelScope.launch {
             repo.savePinnedShops(current)
-            apiClient.syncFavoriteToBackend(cfg.baseUrl, cfg.deviceId, removed, false)
         }
     }
 
@@ -574,6 +695,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 activeSessionId = ChatUiState.newDraftId(),
+                activeTurnMemories = emptyList(),
                 messages = emptyList(),
                 isStreaming = false
             )
@@ -586,11 +708,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 activeSessionId = target.sessionId,
+                activeTurnMemories = target.turnMemories.takeLast(LocalRepository.MAX_PERSISTED_TURN_MEMORIES),
                 messages = target.messages,
                 isStreaming = false
             )
         }
-        syncPendingEdgeCalls(target.sessionId)
     }
 
     fun deleteSession(sessionId: String) {
@@ -602,6 +724,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     sessions = remaining,
                     activeSessionId = if (wasActive) ChatUiState.newDraftId() else it.activeSessionId,
+                    activeTurnMemories = if (wasActive) emptyList() else it.activeTurnMemories,
                     messages = if (wasActive) emptyList() else it.messages
                 )
             }
@@ -609,19 +732,37 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stopStreaming() {
+        agentEngine.cancelActiveTurn()
+        webViewEngine.stopActiveLoading()
         activeStreamJob?.cancel()
         activeStreamJob = null
-        finalizeAssistantStreamingState(persist = true)
+        runCatching { AgentForegroundService.stop(appContext) }
+        finalizeAssistantStreamingState(persist = true, cancelled = true)
     }
 
     fun sendMessage(rawQuery: String, forcePins: List<PinnedShop>? = null) {
         val query = rawQuery.trim()
         if (query.isEmpty() || _uiState.value.isStreaming) return
 
+        if (!secretKeyStore.hasLlmApiKey()) {
+            _uiState.update {
+                it.copy(statusNotice = "请先在配置页填写 LLM API Key（默认支持 DeepSeek 标准接口）后再开始端侧调研。")
+            }
+            return
+        }
+
         val snapshot = _uiState.value
         val cfg = snapshot.config
         val priorHistory = snapshot.messages
+        val priorMemories = snapshot.activeTurnMemories.takeLast(LocalRepository.MAX_PERSISTED_TURN_MEMORIES)
         val pinsToSend = forcePins ?: if (snapshot.attachPinboardOnSend) snapshot.pinnedShops else emptyList()
+
+        // Always allocate a persistent local sessionId before starting the engine
+        val resolvedSessionId = if (snapshot.activeSessionId.startsWith("draft_")) {
+            ChatUiState.newSessionId()
+        } else {
+            snapshot.activeSessionId
+        }
 
         val userMsg = ChatMessage(
             id = "usr_${UUID.randomUUID()}",
@@ -638,78 +779,90 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         _uiState.update {
             it.copy(
+                activeSessionId = resolvedSessionId,
                 messages = it.messages + userMsg + assistantPlaceholder,
-                isStreaming = true
+                isStreaming = true,
+                statusNotice = null
             )
         }
 
         activeStreamJob = viewModelScope.launch {
-            var resolvedSessionId = snapshot.activeSessionId
             try {
-                // Ensure EC P-256 device_token is ready before handshake so edge capabilities can bind!
-                val creds = cachedEdgeCredentials ?: runCatching {
-                    deviceAuthStore.ensureRegistered(
-                        baseUrl = cfg.baseUrl,
-                        appVersion = BuildConfig.VERSION_NAME,
-                        registerCall = { devId, pubPem, nonce, sig, ver ->
-                            apiClient.registerDevice(cfg.baseUrl, devId, pubPem, nonce, sig, ver)
-                        },
-                        challengeCall = { devId -> apiClient.createRecoveryChallenge(cfg.baseUrl, devId) },
-                        recoverCall = { devId, ch, sig -> apiClient.recoverDeviceToken(cfg.baseUrl, devId, ch, sig) }
-                    )
-                }.onSuccess { c ->
-                    cachedEdgeCredentials = c
-                    _uiState.update { it.copy(edgeDeviceId = c.deviceId, edgeRegistered = true, edgeStatusMessage = "EC P-256 凭证已激活") }
-                }.getOrNull()
-
-                val oneShotGps = if (cfg.attachRequestGpsOnce) tryReadOneShotWgs84Gps() else null
-                val caps = if (creds != null) buildAdvertisedCapabilities(cfg) else null
-
-                val admission = apiClient.startSearch(
-                    baseUrl = cfg.baseUrl,
-                    deviceId = cfg.deviceId,
-                    query = query,
-                    sessionId = snapshot.activeSessionId.takeUnless { it.startsWith("draft_") },
-                    history = priorHistory,
-                    pinnedShops = pinsToSend,
-                    selectedModel = cfg.selectedModel,
-                    deviceToken = creds?.deviceToken,
-                    clientCapabilities = caps,
-                    ephemeralGpsWgs84 = oneShotGps
-                )
-                resolvedSessionId = admission.sessionId
-                _uiState.update { state ->
-                    state.copy(
-                        activeSessionId = resolvedSessionId,
-                        backendReachable = true
-                    )
-                }
                 persistCurrentThread(resolvedSessionId, firstQueryFallback = query)
 
-                apiClient.streamSearchEvents(
-                    baseUrl = cfg.baseUrl,
-                    deviceId = cfg.deviceId,
+                val oneShotGps = if (cfg.attachRequestGpsOnce) tryReadOneShotWgs84Gps() else null
+
+                val request = AgentTurnRequest(
                     sessionId = resolvedSessionId,
-                    streamPath = admission.streamUrl,
-                    deviceToken = creds?.deviceToken,
+                    query = query,
+                    config = cfg,
+                    history = priorHistory,
+                    priorTurnMemories = priorMemories,
+                    pinnedShops = pinsToSend,
+                    ephemeralGpsWgs84 = oneShotGps
+                )
+
+                val outcome = agentEngine.runTurn(
+                    request = request,
                     onFrame = { frame ->
                         handleSseFrame(assistantId, query, frame)
+                    },
+                    onUsageUpdate = { usage ->
+                        if (usage.totalTokens > 0 || usage.promptTokens > 0) {
+                            mutateAssistant(assistantId) { msg -> msg.copy(tokenUsage = usage) }
+                        }
                     }
                 )
 
-                finalizeAssistantStreamingState(persist = true)
+                mutateAssistant(assistantId) { msg ->
+                    val nextUsage = if (outcome.tokenUsage.totalTokens > 0 || outcome.tokenUsage.promptTokens > 0) {
+                        outcome.tokenUsage
+                    } else {
+                        msg.tokenUsage
+                    }
+                    val nextContent = if (msg.content.isBlank() && outcome.finalMarkdown.isNotBlank()) {
+                        outcome.finalMarkdown
+                    } else {
+                        msg.content
+                    }
+                    val nextError = when {
+                        outcome.cancelled -> msg.error ?: "已停止本次调研"
+                        !outcome.completed && !outcome.errorMessage.isNullOrBlank() ->
+                            secretKeyStore.redact(outcome.errorMessage)
+                        else -> msg.error
+                    }
+                    msg.copy(
+                        content = nextContent,
+                        tokenUsage = nextUsage,
+                        error = nextError
+                    )
+                }
+
+                outcome.turnMemory?.let { mem ->
+                    _uiState.update { state ->
+                        if (state.activeSessionId != resolvedSessionId) state
+                        else state.copy(
+                            activeTurnMemories = (state.activeTurnMemories + mem)
+                                .takeLast(LocalRepository.MAX_PERSISTED_TURN_MEMORIES)
+                        )
+                    }
+                }
+
+                finalizeAssistantStreamingState(persist = true, cancelled = outcome.cancelled)
             } catch (ce: CancellationException) {
+                finalizeAssistantStreamingState(persist = true, cancelled = true)
                 throw ce
             } catch (e: Exception) {
+                val safeErr = secretKeyStore.redact(e.message ?: "端侧调研调用异常")
                 mutateAssistant(assistantId) { msg ->
                     msg.copy(
                         isStreaming = false,
-                        error = e.message ?: "网络连接或服务调用异常",
+                        error = safeErr,
                         tools = msg.tools.map { t ->
                             if (t.status == ToolStepStatus.RUNNING || t.status == ToolStepStatus.SPAWNING) {
                                 t.copy(
                                     status = ToolStepStatus.FAILED,
-                                    error = e.message ?: "连接中断",
+                                    error = safeErr,
                                     completedAt = System.currentTimeMillis()
                                 )
                             } else t
@@ -717,8 +870,22 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 _uiState.update { it.copy(isStreaming = false) }
-                if (!resolvedSessionId.startsWith("draft_")) {
-                    persistCurrentThread(resolvedSessionId, firstQueryFallback = query)
+                persistCurrentThread(resolvedSessionId, firstQueryFallback = query)
+            } finally {
+                activeStreamJob = null
+                runCatching { AgentForegroundService.stop(appContext) }
+                val stats = runCatching {
+                    withContext(Dispatchers.IO) { agentDb.getCacheStats() }
+                }.getOrNull()
+                val xhsState = runCatching { toolRegistry.checkWebViewLoginState("xhs") }.getOrNull()
+                val dpState = runCatching { toolRegistry.checkWebViewLoginState("dianping") }.getOrNull()
+                _uiState.update { state ->
+                    state.copy(
+                        cacheStats = stats ?: state.cacheStats,
+                        xhsLoginState = xhsState ?: state.xhsLoginState,
+                        dianpingLoginState = dpState ?: state.dianpingLoginState,
+                        hasDiagnosticReport = diagnosticStore.hasReport()
+                    )
                 }
             }
         }
@@ -729,7 +896,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         when (frame.event) {
             "chunk", "text_chunk", "text_delta" -> {
                 val delta = if (data != null) {
-                    data.optCleanString("delta", "text", "chunk", "content")
+                    data.optRawString("delta", "text", "chunk", "content")
                 } else {
                     frame.rawData
                 }
@@ -843,7 +1010,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                             else t.copy(
                                 status = if (ok) ToolStepStatus.COMPLETED else ToolStepStatus.FAILED,
                                 result = data.optCleanString("result", "message").ifEmpty { t.result.ifEmpty { "已完成" } },
-                                error = if (!ok) data.optCleanString("error", "message").ifEmpty { "步骤执行失败" } else null,
+                                error = if (!ok) secretKeyStore.redact(data.optCleanString("error", "message").ifEmpty { "步骤执行失败" }) else null,
                                 tasks = t.tasks.map { sub -> sub.copy(done = true, active = false) },
                                 completedAt = System.currentTimeMillis()
                             )
@@ -855,7 +1022,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             "step_error" -> {
                 if (data == null) return
                 val stepId = data.optCleanString("step", "id")
-                val errMsg = data.optCleanString("error", "message").ifEmpty { "步骤执行异常" }
+                val errMsg = secretKeyStore.redact(data.optCleanString("error", "message").ifEmpty { "步骤执行异常" })
                 mutateAssistant(assistantId) { msg ->
                     val exists = msg.tools.any { it.id == stepId }
                     val nextTools = if (exists) {
@@ -908,6 +1075,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
             "result" -> {
                 if (data == null) return
+                val parsedUsage = parseUsageJson(data.optJSONObject("usage"))
                 mutateAssistant(assistantId) { msg ->
                     val nextSummary = data.optCleanString("summary")
                     val finalContent = if (
@@ -944,38 +1112,25 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         restaurants = restaurants,
                         spatialPlan = spatialPlan,
                         controversies = controversies,
-                        evidence = evidence
+                        evidence = evidence,
+                        tokenUsage = parsedUsage ?: msg.tokenUsage
                     )
-                }
-            }
-
-            "client_tool_call" -> {
-                if (data == null) return
-                val callId = data.optCleanString("callId")
-                val capId = data.optCleanString("capabilityId")
-                if (callId.isNotBlank() && capId.isNotBlank()) {
-                    val incoming = IncomingClientToolCall(
-                        callId = callId,
-                        stepId = data.optCleanString("stepId"),
-                        sessionId = data.optCleanString("sessionId").ifBlank { _uiState.value.activeSessionId },
-                        capabilityId = capId,
-                        schemaVersion = data.optCleanString("schemaVersion").ifBlank { "1.0" },
-                        args = data.optJSONObject("args") ?: JSONObject()
-                    )
-                    viewModelScope.launch {
-                        edgeToolRouter.handleIncomingCall(incoming)
-                    }
                 }
             }
 
             "done" -> {
-                finalizeAssistantStreamingState(persist = true)
+                val cancelled = data?.optBoolean("cancelled", false) == true
+                parseUsageJson(data?.optJSONObject("usage"))?.let { u ->
+                    mutateAssistant(assistantId) { msg -> msg.copy(tokenUsage = u) }
+                }
+                finalizeAssistantStreamingState(persist = true, cancelled = cancelled)
             }
 
             "error" -> {
-                val errText = data?.optJSONObject("error")?.optCleanString("message")
+                val rawErr = data?.optJSONObject("error")?.optCleanString("message")
                     ?.ifEmpty { data.optCleanString("error", "message") }
                     ?: "任务执行中断"
+                val errText = secretKeyStore.redact(rawErr)
                 mutateAssistant(assistantId) { msg ->
                     msg.copy(
                         isStreaming = false,
@@ -996,6 +1151,44 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Reads raw streamed delta strings WITHOUT `.trim()` so pure whitespace/newline
+     * Markdown tokens (`"\n"`, `" "`, list indentation) are preserved intact.
+     */
+    private fun JSONObject.optRawString(vararg keys: String): String {
+        for (key in keys) {
+            if (!has(key) || isNull(key)) continue
+            val value = optString(key, "")
+            if (value.isNotEmpty()) return value
+        }
+        return ""
+    }
+
+    private fun parseUsageJson(obj: JSONObject?): TurnTokenUsage? {
+        if (obj == null) return null
+        val prompt = obj.optInt("promptTokens", obj.optInt("prompt_tokens", 0))
+        val completion = obj.optInt("completionTokens", obj.optInt("completion_tokens", 0))
+        val cached = obj.optInt("cachedPromptTokens", obj.optInt("cached_prompt_tokens", 0))
+        val total = obj.optInt("totalTokens", obj.optInt("total_tokens", prompt + completion))
+        val rounds = obj.optInt("rounds", 0)
+        val cost = when {
+            obj.has("estimatedCostYuan") && !obj.isNull("estimatedCostYuan") ->
+                obj.optDouble("estimatedCostYuan").takeIf { !it.isNaN() && !it.isInfinite() }
+            obj.has("estimated_cost_yuan") && !obj.isNull("estimated_cost_yuan") ->
+                obj.optDouble("estimated_cost_yuan").takeIf { !it.isNaN() && !it.isInfinite() }
+            else -> null
+        }
+        if (total <= 0 && prompt <= 0 && completion <= 0) return null
+        return TurnTokenUsage(
+            promptTokens = prompt,
+            completionTokens = completion,
+            cachedPromptTokens = cached,
+            totalTokens = total,
+            rounds = rounds,
+            estimatedCostYuan = cost
+        )
+    }
+
     private fun mutateAssistant(assistantId: String, transform: (ChatMessage) -> ChatMessage) {
         _uiState.update { state ->
             val idx = state.messages.indexOfLast { it.id == assistantId }
@@ -1006,16 +1199,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun finalizeAssistantStreamingState(persist: Boolean) {
+    private fun finalizeAssistantStreamingState(persist: Boolean, cancelled: Boolean = false) {
         _uiState.update { state ->
             val nextMsgs = state.messages.map { m ->
                 if (m.role == MessageRole.ASSISTANT && m.isStreaming) {
                     m.copy(
                         isStreaming = false,
+                        error = if (cancelled) (m.error ?: "已停止本次调研") else m.error,
                         tools = m.tools.map { t ->
                             if (t.status == ToolStepStatus.RUNNING || t.status == ToolStepStatus.SPAWNING) {
                                 t.copy(
-                                    status = ToolStepStatus.COMPLETED,
+                                    status = if (cancelled) ToolStepStatus.FAILED else ToolStepStatus.COMPLETED,
+                                    error = if (cancelled) (t.error ?: "已停止") else t.error,
                                     completedAt = System.currentTimeMillis()
                                 )
                             } else t
@@ -1050,11 +1245,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             title = title,
             updatedAt = System.currentTimeMillis(),
             restaurantCount = snapshot.messages.sumOf { it.restaurants.size },
-            messages = snapshot.messages
+            messages = snapshot.messages,
+            turnMemories = snapshot.activeTurnMemories.takeLast(LocalRepository.MAX_PERSISTED_TURN_MEMORIES)
         )
         repo.saveSession(thread)
         val updatedSessions = (listOf(thread) + snapshot.sessions.filterNot { it.sessionId == sessionId })
             .sortedByDescending { it.updatedAt }
         _uiState.update { it.copy(sessions = updatedSessions) }
+    }
+
+    companion object {
+        private const val MAX_GPS_FIX_AGE_MS = 120_000L
+        private const val ONE_SHOT_GPS_TIMEOUT_MS = 4_000L
     }
 }

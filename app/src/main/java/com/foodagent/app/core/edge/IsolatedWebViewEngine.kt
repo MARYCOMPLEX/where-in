@@ -15,12 +15,16 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -41,26 +45,47 @@ data class ActiveWebViewChallenge(
 )
 
 sealed interface WebViewExtractionResult {
-    data class Success(val payload: JSONObject) : WebViewExtractionResult
-    data class CancelledByUser(val reason: String = "USER_CANCELLED") : WebViewExtractionResult
-    data class ChallengeTimeout(val reason: String = "USER_CHALLENGE_TIMEOUT") : WebViewExtractionResult
-    data class Failed(val errorCode: String) : WebViewExtractionResult
+    val pausedWaitMs: Long
+
+    data class Success(
+        val payload: JSONObject,
+        override val pausedWaitMs: Long = 0L
+    ) : WebViewExtractionResult
+
+    data class CancelledByUser(
+        val reason: String = "USER_CANCELLED",
+        override val pausedWaitMs: Long = 0L
+    ) : WebViewExtractionResult
+
+    data class ChallengeTimeout(
+        val reason: String = "USER_CHALLENGE_TIMEOUT",
+        override val pausedWaitMs: Long = 0L
+    ) : WebViewExtractionResult
+
+    data class BackgroundTimeout(
+        val reason: String = "BACKGROUND_WAIT_TIMEOUT",
+        override val pausedWaitMs: Long = 0L
+    ) : WebViewExtractionResult
+
+    data class Failed(
+        val errorCode: String,
+        override val pausedWaitMs: Long = 0L
+    ) : WebViewExtractionResult
 }
 
 /**
- * Dual-state isolated WebView engine for M2 (frozen v2.3 §2.5).
+ * Dual-state isolated WebView engine for on-device Xiaohongshu & Dianping extraction.
  *
- * Security & concurrency invariants:
+ * Security, concurrency & lifecycle invariants:
  * - ZERO `@JavascriptInterface` registrations anywhere.
  * - Uses ONLY `WebViewCompat.addWebMessageListener` mounted ONCE at WebView creation with exact
  *   `allowedOriginRules`, plus double verification of `sourceOrigin` + `isMainFrame == true` in
- *   `WebMessageOriginGuard`. Chromium guarantees the JS bridge object is NEVER injected into
- *   non-allowlisted verification/login origins (`verify.meituan.com`, etc.), while returning to
- *   the business origin keeps the bridge immediately available without reload race conditions.
+ *   `WebMessageOriginGuard`.
  * - Per-platform `Mutex` serializes calls within each platform WebView while allowing XHS and
  *   Dianping to execute concurrently with per-`callId` message routing and a challenge UI queue.
- * - Offscreen WebViews receive a real mobile viewport layout so SPA content hydrates properly.
- * - Uses the device's authentic WebView User-Agent (no hardcoded device spoof).
+ * - Foreground Execution Guard: never runs WebView loads/scripts while the app is backgrounded
+ *   (both pre-load and mid-load backgrounding suspend cleanly, notify the foreground service,
+ *   share the 75s human wait budget, and auto-resume upon returning to foreground).
  * - Promotes the EXACT SAME live `WebView` instance into `PlatformChallengeSheet` so cookies,
  *   TLS/browser fingerprint, and DOM session remain intact across human slider takeover.
  */
@@ -84,6 +109,12 @@ class IsolatedWebViewEngine(
     private val _activeChallenge = MutableStateFlow<ActiveWebViewChallenge?>(null)
     val activeChallenge: StateFlow<ActiveWebViewChallenge?> = _activeChallenge.asStateFlow()
 
+    private val _isAppInForeground = MutableStateFlow(true)
+    val isAppInForeground: StateFlow<Boolean> = _isAppInForeground.asStateFlow()
+
+    @Volatile
+    private var onBackgroundSuspendedListener: ((platform: String, platformLabel: String) -> Unit)? = null
+
     private data class QueuedChallenge(
         val uiModel: ActiveWebViewChallenge,
         val resumeSignal: CompletableDeferred<ChallengeUserAction>?
@@ -103,6 +134,42 @@ class IsolatedWebViewEngine(
         USER_CANCELLED
     }
 
+    private sealed interface PhaseWaitOutcome {
+        data class GotResult(val payload: JSONObject) : PhaseWaitOutcome
+        data class GotChallenge(val reason: String) : PhaseWaitOutcome
+        data object ExecTimeout : PhaseWaitOutcome
+        data object BackgroundTimeout : PhaseWaitOutcome
+    }
+
+    fun setAppForeground(isForeground: Boolean) {
+        _isAppInForeground.value = isForeground
+    }
+
+    fun setOnBackgroundSuspendedListener(listener: ((platform: String, platformLabel: String) -> Unit)?) {
+        onBackgroundSuspendedListener = listener
+    }
+
+    /**
+     * Checks whether the platform has an authentic logged-in session cookie in the local WebView
+     * sandbox (e.g. XHS `web_session`, Dianping `dper`), ignoring anonymous visitor tracking cookies
+     * such as `a1` or `_lxsdk`. Never returns or logs raw cookie values.
+     */
+    fun hasLoginCookies(platform: String): Boolean {
+        val norm = platform.lowercase()
+        val origins = when (norm) {
+            "xhs", "xhs_pc" -> listOf("https://www.xiaohongshu.com")
+            "dianping" -> listOf("https://m.dianping.com", "https://www.dianping.com")
+            else -> return false
+        }
+        return runCatching {
+            val cm = CookieManager.getInstance()
+            origins.any { origin ->
+                val rawHeader = cm.getCookie(origin)
+                hasAuthCookieInHeader(norm, rawHeader)
+            }
+        }.getOrDefault(false)
+    }
+
     fun guardFor(platform: String): WebMessageOriginGuard {
         return guardsByPlatform.computeIfAbsent(platform.lowercase()) {
             WebMessageOriginGuard.forPlatform(it)
@@ -115,20 +182,23 @@ class IsolatedWebViewEngine(
 
     /**
      * Loads `targetUrl` in the persistent isolated WebView for `platform`, runs `extractScriptJs`
-     * ONLY on an allowlisted main frame, and seamlessly promotes the same WebView to the foreground
-     * `PlatformChallengeSheet` if a slider/login challenge is encountered.
+     * ONLY on an allowlisted main frame while the app is in the foreground, and seamlessly promotes
+     * the same WebView to `PlatformChallengeSheet` if a slider/login challenge is encountered.
      */
     suspend fun runIsolatedExtraction(
         callId: String,
         platform: String,
         targetUrl: String,
         extractScriptJs: String,
-        execTimeoutMs: Long = 30_000L,
-        challengeTimeoutMs: Long = 75_000L,
+        execTimeoutMs: Long = DEFAULT_EXEC_TIMEOUT_MS,
+        challengeTimeoutMs: Long = DEFAULT_HUMAN_WAIT_TIMEOUT_MS,
         onAwaitingUser: suspend (reason: String) -> Unit,
-        onResumedRunning: suspend () -> Unit
+        onResumedRunning: suspend () -> Unit,
+        onBackgroundSuspended: suspend (platformLabel: String) -> Unit = {},
+        onBackgroundResumed: suspend () -> Unit = {}
     ): WebViewExtractionResult {
         val normPlatform = platform.lowercase()
+        val platformLabel = platformDisplayLabel(normPlatform)
         val guard = guardFor(normPlatform)
 
         return mutexFor(normPlatform).withLock {
@@ -138,6 +208,90 @@ class IsolatedWebViewEngine(
             val challengeDetected = CompletableDeferred<String>()
             val resumedDeferred = CompletableDeferred<JSONObject>()
             val resumeSignal = CompletableDeferred<ChallengeUserAction>()
+
+            var remainingHumanWaitBudgetMs = challengeTimeoutMs.coerceAtLeast(1_000L)
+            var totalPausedWaitMs = 0L
+
+            suspend fun awaitForegroundIfBackground(): Boolean {
+                if (_isAppInForeground.value) return true
+                if (remainingHumanWaitBudgetMs <= 0L) return false
+                val waitStart = System.currentTimeMillis()
+                onBackgroundSuspended(platformLabel)
+                onBackgroundSuspendedListener?.invoke(normPlatform, platformLabel)
+                return try {
+                    withTimeout(remainingHumanWaitBudgetMs) {
+                        _isAppInForeground.first { it }
+                    }
+                    val elapsed = (System.currentTimeMillis() - waitStart).coerceAtLeast(0L)
+                    totalPausedWaitMs += elapsed
+                    remainingHumanWaitBudgetMs = (remainingHumanWaitBudgetMs - elapsed).coerceAtLeast(0L)
+                    onBackgroundResumed()
+                    true
+                } catch (_: TimeoutCancellationException) {
+                    val elapsed = (System.currentTimeMillis() - waitStart).coerceAtLeast(0L)
+                    totalPausedWaitMs += elapsed
+                    remainingHumanWaitBudgetMs = 0L
+                    false
+                }
+            }
+
+            suspend fun awaitPhaseForegroundAware(
+                targetResult: CompletableDeferred<JSONObject>,
+                targetChallenge: CompletableDeferred<String>?,
+                onForegroundRecovered: suspend () -> Unit
+            ): PhaseWaitOutcome {
+                var remainingExecMs = execTimeoutMs.coerceAtLeast(1_000L)
+                while (true) {
+                    if (!awaitForegroundIfBackground()) {
+                        return PhaseWaitOutcome.BackgroundTimeout
+                    }
+                    if (targetResult.isCompleted) {
+                        return PhaseWaitOutcome.GotResult(targetResult.await())
+                    }
+                    if (targetChallenge != null && targetChallenge.isCompleted) {
+                        return PhaseWaitOutcome.GotChallenge(targetChallenge.await())
+                    }
+                    val sliceStart = System.currentTimeMillis()
+                    val signal = try {
+                        coroutineScope {
+                            val bgWatcher = async {
+                                _isAppInForeground.first { !it }
+                                "background"
+                            }
+                            try {
+                                withTimeout(remainingExecMs) {
+                                    select<String> {
+                                        targetResult.onAwait { "result" }
+                                        if (targetChallenge != null) {
+                                            targetChallenge.onAwait { "challenge" }
+                                        }
+                                        bgWatcher.onAwait { "background" }
+                                    }
+                                }
+                            } finally {
+                                bgWatcher.cancel()
+                            }
+                        }
+                    } catch (_: TimeoutCancellationException) {
+                        return PhaseWaitOutcome.ExecTimeout
+                    }
+
+                    when (signal) {
+                        "result" -> return PhaseWaitOutcome.GotResult(targetResult.await())
+                        "challenge" -> return PhaseWaitOutcome.GotChallenge(targetChallenge!!.await())
+                        "background" -> {
+                            val activeElapsed = (System.currentTimeMillis() - sliceStart).coerceAtLeast(0L)
+                            remainingExecMs = (remainingExecMs - activeElapsed).coerceAtLeast(MIN_RESUME_EXEC_MS)
+                            if (!awaitForegroundIfBackground()) {
+                                return PhaseWaitOutcome.BackgroundTimeout
+                            }
+                            if (!targetResult.isCompleted && (targetChallenge == null || !targetChallenge.isCompleted)) {
+                                onForegroundRecovered()
+                            }
+                        }
+                    }
+                }
+            }
 
             receiversByCallId[callId] = { json ->
                 val msgType = json.optString("type")
@@ -159,6 +313,15 @@ class IsolatedWebViewEngine(
             }
 
             try {
+                // Pre-load Foreground Guard: never initiate WebView load while app is backgrounded
+                if (!awaitForegroundIfBackground()) {
+                    phase = ExtractionPhase.FINISHED
+                    return@withLock WebViewExtractionResult.BackgroundTimeout(
+                        reason = "BACKGROUND_WAIT_TIMEOUT",
+                        pausedWaitMs = totalPausedWaitMs
+                    )
+                }
+
                 val webView = withContext(Dispatchers.Main) {
                     pageEventHandlersByPlatform[normPlatform] = { url, isRedirectChallenge ->
                         val isolated = guard.shouldSuspendBridgeForUrl(url)
@@ -170,18 +333,17 @@ class IsolatedWebViewEngine(
                                     challengeDetected.complete(
                                         "平台触发安全验证 (${WebMessageOriginGuard.extractOriginFromUrl(url)})"
                                     )
-                                } else if (!isolated && !resultDeferred.isCompleted) {
+                                } else if (!isolated && !resultDeferred.isCompleted && _isAppInForeground.value) {
                                     webViewsByPlatform[normPlatform]?.evaluateJavascript(extractScriptJs, null)
                                 }
                             }
                             ExtractionPhase.AWAITING_CHALLENGE -> {
-                                // Detected clean return to allowlisted business origin after challenge!
                                 if (!isolated && !WebMessageOriginGuard.isChallengeUrl(normPlatform, url)) {
                                     resumeSignal.complete(ChallengeUserAction.RESOLVED_RETURNED_TO_ORIGIN)
                                 }
                             }
                             ExtractionPhase.RESUMING_EXTRACTION -> {
-                                if (!isolated && !resumedDeferred.isCompleted) {
+                                if (!isolated && !resumedDeferred.isCompleted && _isAppInForeground.value) {
                                     webViewsByPlatform[normPlatform]?.evaluateJavascript(extractScriptJs, null)
                                 }
                             }
@@ -194,30 +356,56 @@ class IsolatedWebViewEngine(
                     }
                 }
 
-                // Phase 1: Wait for either extraction result OR challenge detection
-                val phase1 = runCatching {
-                    withTimeout(execTimeoutMs) {
-                        select<String> {
-                            resultDeferred.onAwait { "result" }
-                            challengeDetected.onAwait { "challenge" }
+                // Phase 1: Foreground-aware wait for extraction result OR challenge detection
+                val phase1Outcome = awaitPhaseForegroundAware(
+                    targetResult = resultDeferred,
+                    targetChallenge = challengeDetected,
+                    onForegroundRecovered = {
+                        withContext(Dispatchers.Main) {
+                            val currentUrl = webView.url.orEmpty()
+                            when {
+                                currentUrl.isBlank() || currentUrl == "about:blank" -> webView.loadUrl(targetUrl)
+                                WebMessageOriginGuard.isChallengeUrl(normPlatform, currentUrl) -> {
+                                    if (!challengeDetected.isCompleted) {
+                                        challengeDetected.complete(
+                                            "平台触发安全验证 (${WebMessageOriginGuard.extractOriginFromUrl(currentUrl)})"
+                                        )
+                                    }
+                                }
+                                !guard.shouldSuspendBridgeForUrl(currentUrl) -> {
+                                    webView.evaluateJavascript(extractScriptJs, null)
+                                }
+                            }
                         }
                     }
-                }.getOrElse { exc ->
-                    phase = ExtractionPhase.FINISHED
-                    return@withLock if (exc is TimeoutCancellationException) {
-                        WebViewExtractionResult.Failed("WEBVIEW_EXEC_TIMEOUT")
-                    } else {
-                        WebViewExtractionResult.Failed("WEBVIEW_${exc.javaClass.simpleName}")
-                    }
-                }
+                )
 
-                if (phase1 == "result") {
-                    phase = ExtractionPhase.FINISHED
-                    return@withLock WebViewExtractionResult.Success(resultDeferred.await())
+                val challengeReason = when (phase1Outcome) {
+                    is PhaseWaitOutcome.GotResult -> {
+                        phase = ExtractionPhase.FINISHED
+                        return@withLock WebViewExtractionResult.Success(
+                            payload = phase1Outcome.payload,
+                            pausedWaitMs = totalPausedWaitMs
+                        )
+                    }
+                    is PhaseWaitOutcome.BackgroundTimeout -> {
+                        phase = ExtractionPhase.FINISHED
+                        return@withLock WebViewExtractionResult.BackgroundTimeout(
+                            reason = "BACKGROUND_WAIT_TIMEOUT",
+                            pausedWaitMs = totalPausedWaitMs
+                        )
+                    }
+                    is PhaseWaitOutcome.ExecTimeout -> {
+                        phase = ExtractionPhase.FINISHED
+                        return@withLock WebViewExtractionResult.Failed(
+                            errorCode = "WEBVIEW_EXEC_TIMEOUT",
+                            pausedWaitMs = totalPausedWaitMs
+                        )
+                    }
+                    is PhaseWaitOutcome.GotChallenge -> phase1Outcome.reason
                 }
 
                 // Phase 2: Challenge detected -> Promote EXACT SAME live WebView to foreground PlatformChallengeSheet!
-                val challengeReason = challengeDetected.await()
                 phase = ExtractionPhase.AWAITING_CHALLENGE
                 onAwaitingUser(challengeReason)
 
@@ -229,7 +417,7 @@ class IsolatedWebViewEngine(
                             uiModel = ActiveWebViewChallenge(
                                 callId = callId,
                                 platform = normPlatform,
-                                platformLabel = if (normPlatform.startsWith("xhs")) "小红书" else "大众点评",
+                                platformLabel = platformLabel,
                                 reason = challengeReason,
                                 currentUrl = curUrl,
                                 bridgeIsolated = isolated,
@@ -241,23 +429,50 @@ class IsolatedWebViewEngine(
                     )
                 }
 
-                val userAction = try {
-                    withTimeout(challengeTimeoutMs) { resumeSignal.await() }
-                } catch (_: TimeoutCancellationException) {
+                val challengeWaitStart = System.currentTimeMillis()
+                val userAction = if (remainingHumanWaitBudgetMs <= 0L) {
+                    null
+                } else {
+                    try {
+                        withTimeout(remainingHumanWaitBudgetMs) { resumeSignal.await() }
+                    } catch (_: TimeoutCancellationException) {
+                        null
+                    }
+                }
+                if (userAction == null) {
+                    val elapsed = (System.currentTimeMillis() - challengeWaitStart).coerceAtLeast(0L)
+                    totalPausedWaitMs += elapsed
                     dismissChallengeForCallOnMain(callId)
                     phase = ExtractionPhase.FINISHED
-                    return@withLock WebViewExtractionResult.ChallengeTimeout("USER_CHALLENGE_TIMEOUT")
+                    return@withLock WebViewExtractionResult.ChallengeTimeout(
+                        reason = "USER_CHALLENGE_TIMEOUT",
+                        pausedWaitMs = totalPausedWaitMs
+                    )
                 }
+                val challengeElapsed = (System.currentTimeMillis() - challengeWaitStart).coerceAtLeast(0L)
+                totalPausedWaitMs += challengeElapsed
+                remainingHumanWaitBudgetMs = (remainingHumanWaitBudgetMs - challengeElapsed).coerceAtLeast(0L)
 
                 dismissChallengeForCallOnMain(callId)
                 if (userAction == ChallengeUserAction.USER_CANCELLED) {
                     phase = ExtractionPhase.FINISHED
-                    return@withLock WebViewExtractionResult.CancelledByUser("USER_CANCELLED")
+                    return@withLock WebViewExtractionResult.CancelledByUser(
+                        reason = "USER_CANCELLED",
+                        pausedWaitMs = totalPausedWaitMs
+                    )
                 }
 
                 // Phase 3: User completed verification -> transition back to RUNNING & resume extraction in place!
                 phase = ExtractionPhase.RESUMING_EXTRACTION
                 onResumedRunning()
+
+                if (!awaitForegroundIfBackground()) {
+                    phase = ExtractionPhase.FINISHED
+                    return@withLock WebViewExtractionResult.BackgroundTimeout(
+                        reason = "BACKGROUND_WAIT_TIMEOUT",
+                        pausedWaitMs = totalPausedWaitMs
+                    )
+                }
 
                 withContext(Dispatchers.Main) {
                     val currentUrl = webView.url.orEmpty()
@@ -268,29 +483,54 @@ class IsolatedWebViewEngine(
                     }
                 }
 
-                return@withLock try {
-                    val resumedPayload = withTimeout(execTimeoutMs) { resumedDeferred.await() }
-                    phase = ExtractionPhase.FINISHED
-                    WebViewExtractionResult.Success(resumedPayload)
-                } catch (_: TimeoutCancellationException) {
-                    phase = ExtractionPhase.FINISHED
-                    WebViewExtractionResult.Failed("WEBVIEW_POST_CHALLENGE_TIMEOUT")
+                val phase3Outcome = awaitPhaseForegroundAware(
+                    targetResult = resumedDeferred,
+                    targetChallenge = null,
+                    onForegroundRecovered = {
+                        withContext(Dispatchers.Main) {
+                            val currentUrl = webView.url.orEmpty()
+                            if (currentUrl.isBlank() || guard.shouldSuspendBridgeForUrl(currentUrl)) {
+                                webView.loadUrl(targetUrl)
+                            } else {
+                                webView.evaluateJavascript(extractScriptJs, null)
+                            }
+                        }
+                    }
+                )
+
+                phase = ExtractionPhase.FINISHED
+                return@withLock when (phase3Outcome) {
+                    is PhaseWaitOutcome.GotResult -> WebViewExtractionResult.Success(
+                        payload = phase3Outcome.payload,
+                        pausedWaitMs = totalPausedWaitMs
+                    )
+                    is PhaseWaitOutcome.BackgroundTimeout -> WebViewExtractionResult.BackgroundTimeout(
+                        reason = "BACKGROUND_WAIT_TIMEOUT",
+                        pausedWaitMs = totalPausedWaitMs
+                    )
+                    is PhaseWaitOutcome.ExecTimeout, is PhaseWaitOutcome.GotChallenge -> WebViewExtractionResult.Failed(
+                        errorCode = "WEBVIEW_POST_CHALLENGE_TIMEOUT",
+                        pausedWaitMs = totalPausedWaitMs
+                    )
                 }
+            } catch (ce: CancellationException) {
+                phase = ExtractionPhase.FINISHED
+                throw ce
             } finally {
                 phase = ExtractionPhase.FINISHED
                 receiversByCallId.remove(callId)
                 activeCallIdByPlatform.remove(normPlatform, callId)
                 pageEventHandlersByPlatform.remove(normPlatform)
-                dismissChallengeForCallOnMain(callId)
+                withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
+                    dismissChallengeImmediate(callId)
+                }
             }
         }
     }
 
     /**
-     * Opens a real live WebView inside `PlatformChallengeSheet` for self-test / pre-login warm-up
-     * so the user can pre-authenticate Xiaohongshu or Dianping or visually verify origin isolation.
-     *
-     * Safely refuses to clobber an active in-flight extraction on the same platform.
+     * Opens a real live WebView inside `PlatformChallengeSheet` for pre-login warm-up
+     * so the user can pre-authenticate Xiaohongshu or Dianping inside the local sandbox.
      */
     suspend fun openInteractiveSessionSheet(platform: String, initialUrl: String): Boolean {
         val normPlatform = platform.lowercase()
@@ -313,8 +553,8 @@ class IsolatedWebViewEngine(
                     uiModel = ActiveWebViewChallenge(
                         callId = demoCallId,
                         platform = normPlatform,
-                        platformLabel = if (normPlatform.startsWith("xhs")) "小红书" else "大众点评",
-                        reason = "可在此登录账号或完成滑块验证，凭证仅保存在本机 WebView 沙箱，绝不上传云端",
+                        platformLabel = platformDisplayLabel(normPlatform),
+                        reason = "可在此登录账号或完成滑块验证，凭证仅保存在本机 WebView 沙箱，绝不离开手机",
                         currentUrl = initialUrl,
                         bridgeIsolated = isolated,
                         webView = wv,
@@ -326,6 +566,38 @@ class IsolatedWebViewEngine(
         }
         return true
     }
+
+    /**
+     * Stops all active WebView page loads and dismisses any active/queued challenge sheets
+     * without destroying pooled WebViews (preserving local login cookies for subsequent turns).
+     */
+    fun stopActiveLoading() {
+        synchronized(challengeLock) {
+            currentQueuedChallenge?.let { cur ->
+                cur.resumeSignal?.complete(ChallengeUserAction.USER_CANCELLED)
+            }
+            currentQueuedChallenge = null
+            while (challengeQueue.isNotEmpty()) {
+                challengeQueue.removeFirst().resumeSignal?.complete(ChallengeUserAction.USER_CANCELLED)
+            }
+            _activeChallenge.value = null
+        }
+
+        val snapshot = webViewsByPlatform.values.toList()
+        val stopAction = {
+            snapshot.forEach { wv ->
+                runCatching {
+                    wv.stopLoading()
+                    detachFromParent(wv)
+                    ensureOffscreenViewport(wv)
+                }
+            }
+        }
+        runOnMainThread(stopAction)
+    }
+
+    /** Alias aligned with `OnDeviceAgentEngine` stopper naming. */
+    fun stopAllAndDismissChallenges() = stopActiveLoading()
 
     fun notifyUserContinue() {
         val active = synchronized(challengeLock) { currentQueuedChallenge } ?: return
@@ -369,12 +641,13 @@ class IsolatedWebViewEngine(
         receiversByCallId.clear()
         activeCallIdByPlatform.clear()
         pageEventHandlersByPlatform.clear()
+        onBackgroundSuspendedListener = null
 
         val snapshot = webViewsByPlatform.entries.toList()
         webViewsByPlatform.clear()
         bridgeAttachedByPlatform.clear()
 
-        val teardown = {
+        runOnMainThread {
             snapshot.forEach { (_, wv) ->
                 runCatching {
                     wv.stopLoading()
@@ -386,10 +659,13 @@ class IsolatedWebViewEngine(
                 }
             }
         }
+    }
+
+    private fun runOnMainThread(block: () -> Unit) {
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-            teardown()
+            block()
         } else {
-            android.os.Handler(android.os.Looper.getMainLooper()).post(teardown)
+            android.os.Handler(android.os.Looper.getMainLooper()).post(block)
         }
     }
 
@@ -399,7 +675,6 @@ class IsolatedWebViewEngine(
                 currentQueuedChallenge = entry
                 _activeChallenge.value = entry.uiModel
             } else {
-                // If current is only a preview demo and a real extraction needs user takeover, preempt demo
                 val cur = currentQueuedChallenge
                 if (cur != null && cur.uiModel.isPreviewDemo && !entry.uiModel.isPreviewDemo) {
                     detachFromParent(cur.uiModel.webView)
@@ -467,7 +742,6 @@ class IsolatedWebViewEngine(
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            // Keep authentic device WebView User-Agent (no hardcoded Pixel 6 spoofing)
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webChromeClient = WebChromeClient()
@@ -489,10 +763,8 @@ class IsolatedWebViewEngine(
             }
         }
 
-        // Give offscreen WebView a real mobile viewport so SPA virtual lists / IntersectionObservers hydrate!
         ensureOffscreenViewport(wv)
         webViewsByPlatform[platform] = wv
-        // Permanent origin-allowlisted WebMessageListener mounted ONCE before first loadUrl!
         attachBridgeOnceOnMain(platform, wv, guard)
         return wv
     }
@@ -526,7 +798,7 @@ class IsolatedWebViewEngine(
                         }
                     }
                     is WebMessageGuardDecision.Rejected -> {
-                        // Silently dropped & counted by WebMessageOriginGuard (subframe / disallowed origin / credential leak)
+                        // Silently dropped & counted by WebMessageOriginGuard
                     }
                 }
             }
@@ -536,8 +808,38 @@ class IsolatedWebViewEngine(
 
     companion object {
         const val BRIDGE_NAME = "FoodAgentEdgeBridge"
+        const val DEFAULT_EXEC_TIMEOUT_MS = 35_000L
+        const val DEFAULT_HUMAN_WAIT_TIMEOUT_MS = 75_000L
+        private const val MIN_RESUME_EXEC_MS = 5_000L
         private const val OFFSCREEN_VIEWPORT_WIDTH = 1080
         private const val OFFSCREEN_VIEWPORT_HEIGHT = 1920
+
+        private val XHS_AUTH_COOKIE_KEYS = setOf("web_session", "id_token", "customer-sso-sid")
+        private val DIANPING_AUTH_COOKIE_KEYS = setOf("dper", "token")
+
+        fun platformDisplayLabel(platform: String): String {
+            return if (platform.lowercase().startsWith("xhs")) "小红书" else "大众点评"
+        }
+
+        /**
+         * Pure JVM-testable parser verifying authentic login cookies while rejecting anonymous
+         * tracking cookies (`a1`, `webId`, `gid`, `_lxsdk`, `_hc.v`, `cy`).
+         */
+        fun hasAuthCookieInHeader(platform: String, cookieHeader: String?): Boolean {
+            if (cookieHeader.isNullOrBlank()) return false
+            val expectedKeys = when (platform.lowercase()) {
+                "xhs", "xhs_pc" -> XHS_AUTH_COOKIE_KEYS
+                "dianping" -> DIANPING_AUTH_COOKIE_KEYS
+                else -> return false
+            }
+            return cookieHeader.split(';').any { pair ->
+                val eq = pair.indexOf('=')
+                if (eq <= 0) return@any false
+                val key = pair.substring(0, eq).trim().lowercase()
+                val value = pair.substring(eq + 1).trim()
+                key in expectedKeys && value.isNotEmpty() && !value.equals("deleted", ignoreCase = true)
+            }
+        }
 
         fun detachFromParent(webView: WebView) {
             (webView.parent as? ViewGroup)?.removeView(webView)

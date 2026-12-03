@@ -56,7 +56,8 @@ import com.foodagent.app.ui.theme.PureWhite
  *
  * Hosts the EXACT SAME live `WebView` instance from `IsolatedWebViewEngine` without reloading or
  * losing session cookies. Displays live bridge-isolation state (`验证域隔离中` vs `主域白名单 MainFrame`)
- * and lets the user continue in-place, retry, or explicitly cancel (`USER_CANCELLED`, never falling back to cloud).
+ * and lets the user continue in-place, retry, or explicitly cancel (`USER_CANCELLED`, degrading cleanly
+ * without bypassing verification).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -255,7 +256,7 @@ fun PlatformChallengeSheet(
                 text = if (challenge.isPreviewDemo) {
                     "提示：业务桥接仅在主域顶层 MainFrame 生效，同源子 iframe 与跨域验证页消息均被强制拒绝。"
                 } else {
-                    "提示：点击「取消采集」将立即上报 USER_CANCELLED 并收口，云端绝不绕过此操作切云端兜底。"
+                    "提示：点击「取消采集」将立即中止当前平台采集，并基于已有信息继续生成建议（绝不绕过安全验证）。"
                 },
                 fontSize = 11.sp,
                 color = InkMuted
