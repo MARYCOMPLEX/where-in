@@ -1,5 +1,6 @@
 package com.foodagent.app.feature.chat.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,12 +12,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,28 +29,52 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Hotel
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.SystemUpdateAlt
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,9 +82,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -65,33 +93,46 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.foodagent.app.R
+import com.foodagent.app.core.external.ExternalAppLauncher
 import com.foodagent.app.core.model.AppConfig
 import com.foodagent.app.core.model.CacheStats
 import com.foodagent.app.core.model.DiagnosticItem
 import com.foodagent.app.core.model.DiagnosticStatus
 import com.foodagent.app.core.model.PinnedShop
 import com.foodagent.app.core.model.PlatformLoginState
+import com.foodagent.app.core.model.SessionThread
 import com.foodagent.app.core.storage.AgentCacheStore
+import com.foodagent.app.core.update.ApkInstallLaunchOutcome
+import com.foodagent.app.feature.chat.AppUpdateStatus
+import com.foodagent.app.feature.chat.AppUpdateUiState
+import com.foodagent.app.feature.spatial.SubSegmentPill
 import com.foodagent.app.ui.theme.AccentAmber
 import com.foodagent.app.ui.theme.AccentAmberSoft
 import com.foodagent.app.ui.theme.AccentBlue
 import com.foodagent.app.ui.theme.AccentBlueSoft
-import com.foodagent.app.ui.theme.AccentGreen
-import com.foodagent.app.ui.theme.AccentGreenSoft
 import com.foodagent.app.ui.theme.AccentOrange
 import com.foodagent.app.ui.theme.AccentOrangeSoft
 import com.foodagent.app.ui.theme.AccentRed
 import com.foodagent.app.ui.theme.AccentRedSoft
-import com.foodagent.app.ui.theme.AccentViolet
-import com.foodagent.app.ui.theme.AccentVioletSoft
-import com.foodagent.app.ui.theme.BorderGray
-import com.foodagent.app.ui.theme.BrandCharcoal
-import com.foodagent.app.ui.theme.CanvasGray
+import com.foodagent.app.ui.theme.CeladonCanvas
+import com.foodagent.app.ui.theme.CeladonDeepInk
+import com.foodagent.app.ui.theme.CeladonPrimary
+import com.foodagent.app.ui.theme.CeladonSoft
+import com.foodagent.app.ui.theme.CeladonSoftBorder
+import com.foodagent.app.ui.theme.DiagnosticLogViewerDialog
+import com.foodagent.app.ui.theme.GlassBorder
+import com.foodagent.app.ui.theme.GlassBorderSubtle
+import com.foodagent.app.ui.theme.GlassMuted
 import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
+import com.foodagent.app.ui.theme.LiquidGlassConfirmDialog
 import com.foodagent.app.ui.theme.PureWhite
 import com.foodagent.app.ui.theme.fallbackShopDrawableRes
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 private data class FuzzyChipSpec(
@@ -105,20 +146,31 @@ private data class FuzzyChipSpec(
 )
 
 /**
- * Figma Screen 05: Pinboard Shopping Cart & Composable Fuzzy Itinerary Sheet.
+ * 2-Tab Swipeable Celadon Liquid Glass Pinboard (`已选清单` | `出发约束`):
+ * - Built-in「在地图中查看已选点位」Subset Map launcher
+ * - Dedicated Pinned Hotel Origin slot + Swipe-to-Remove restaurant list (opaque foreground, zero red bleed)
+ * - Liquid Glass confirmation modal before clearing all pins
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PinboardBottomSheet(
     pinnedShops: List<PinnedShop>,
+    pinnedSubsetMapCount: Int,
     attachPinboardOnSend: Boolean,
     onToggleAttach: (Boolean) -> Unit,
     onRemoveShop: (String) -> Unit,
     onClearAll: () -> Unit,
+    onOpenPinnedSubsetMap: () -> Unit,
     onDispatchScenario: (String, List<PinnedShop>) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
+    val scope = rememberCoroutineScope()
+
+    val pinnedHotel = remember(pinnedShops) { pinnedShops.firstOrNull { it.isHotel } }
+    val pinnedRestaurants = remember(pinnedShops) { pinnedShops.filterNot { it.isHotel } }
+    var showClearConfirm by remember { mutableStateOf(false) }
 
     val chips = remember {
         listOf(
@@ -126,9 +178,9 @@ fun PinboardBottomSheet(
                 id = "rest",
                 label = "半小时后到酒店休整40分",
                 fragment = "我半小时后到酒店休整 40 分钟再出门",
-                activeBg = BrandCharcoal,
+                activeBg = CeladonDeepInk,
                 activeFg = PureWhite,
-                idleBg = CanvasGray,
+                idleBg = GlassMuted,
                 idleFg = InkPrimary
             ),
             FuzzyChipSpec(
@@ -153,39 +205,62 @@ fun PinboardBottomSheet(
                 id = "hotel",
                 label = "找周边200内酒店",
                 fragment = "顺便在携程找一家 200 元以内、2024 年后开业/装修的华住或如家酒店",
-                activeBg = AccentViolet,
+                activeBg = CeladonPrimary,
                 activeFg = PureWhite,
-                idleBg = AccentVioletSoft,
-                idleFg = AccentViolet
+                idleBg = CeladonSoft,
+                idleFg = CeladonPrimary
             )
         )
     }
 
     var selectedIds by remember { mutableStateOf(setOf("rest", "closing")) }
-    var customScenario by remember(pinnedShops.size, selectedIds) {
+    var customScenario by remember(pinnedHotel?.id, pinnedRestaurants.size, selectedIds) {
         val parts = chips.filter { it.id in selectedIds }.map { it.fragment }
-        val base = if (parts.isEmpty()) {
-            "请结合预选 ${pinnedShops.size} 家店的营业时间、排队与路程，帮我安排最顺路的打卡顺序与出发时间。"
+        val originPrefix = if (pinnedHotel != null) {
+            "以预选入住酒店「${pinnedHotel.name}」为出发起点，"
+        } else ""
+        val shopClause = if (pinnedRestaurants.isNotEmpty()) {
+            "结合预选 ${pinnedRestaurants.size} 家店的营业时间、排队与路程"
         } else {
-            "${parts.joinToString("，")}。请结合预选 ${pinnedShops.size} 家店的位置与营业时间统筹排程。"
+            "结合周边口碑早茶、小吃与正餐营业时间"
+        }
+        val base = if (parts.isEmpty()) {
+            "${originPrefix}请${shopClause}，帮我安排最顺路的打卡顺序与出发时间。"
+        } else {
+            "${originPrefix}${parts.joinToString("，")}。请${shopClause}统筹排程。"
         }
         mutableStateOf(base)
     }
 
+    val headerSummary = buildList {
+        if (pinnedHotel != null) add("1 酒店")
+        if (pinnedRestaurants.isNotEmpty()) add("${pinnedRestaurants.size} 门店")
+    }.joinToString(" · ").ifEmpty { "空车" }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = PureWhite,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        containerColor = PureWhite.copy(alpha = 0.98f),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .width(38.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(GlassBorder)
+            )
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Sheet Title + Clear Confirmation Trigger
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -193,13 +268,13 @@ fun PinboardBottomSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "店铺预选车 · 已选 ${pinnedShops.size} 家",
-                        fontSize = 19.sp,
+                        text = "预选排程车 · $headerSummary",
+                        fontSize = 18.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = InkPrimary
                     )
                     Text(
-                        text = "跨轮次收藏心仪餐厅，结合时间/地点让 Agent 统筹安排",
+                        text = "左滑移除条目 · 分页管理清单与出发约束",
                         fontSize = 11.5.sp,
                         color = InkMuted
                     )
@@ -208,247 +283,543 @@ fun PinboardBottomSheet(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(CanvasGray)
-                            .clickable(onClick = onClearAll)
-                            .padding(horizontal = 11.dp, vertical = 5.dp)
+                            .background(GlassMuted)
+                            .clickable { showClearConfirm = true }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text("清空", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = InkSecondary)
+                        Text("清空", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
                     }
                 }
             }
 
+            // 2-Tab Segmented Switcher (`已选清单` | `出发约束`)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AccentGreenSoft)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(GlassMuted)
+                    .border(1.dp, GlassBorderSubtle, RoundedCornerShape(14.dp))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    text = "提问时自动携带预选店坐标与营业时间",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = AccentGreen,
-                    modifier = Modifier.weight(1f)
+                SubSegmentPill(
+                    label = "已选清单 (${pinnedShops.size})",
+                    active = pagerState.currentPage == 0,
+                    modifier = Modifier.weight(1f),
+                    onClick = { scope.launch { pagerState.animateScrollToPage(0) } }
                 )
-                Switch(
-                    checked = attachPinboardOnSend,
-                    onCheckedChange = onToggleAttach,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = PureWhite,
-                        checkedTrackColor = AccentGreen
-                    )
+                SubSegmentPill(
+                    label = "出发约束 (${selectedIds.size})",
+                    active = pagerState.currentPage == 1,
+                    modifier = Modifier.weight(1f),
+                    onClick = { scope.launch { pagerState.animateScrollToPage(1) } }
                 )
             }
 
-            if (pinnedShops.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(CanvasGray)
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "暂无预选店铺。在推荐卡片上点「+ 预选」即可攒入此处。",
-                        fontSize = 12.5.sp,
-                        color = InkMuted
-                    )
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pinnedShops.forEachIndexed { idx, shop ->
-                        val fallbackRes = fallbackShopDrawableRes(shop.name, idx + 1)
-                        val hoursBadge = shop.openingHours.takeIf { it.isNotBlank() } ?: "核对营业时间"
-                        val (hBg, hFg) = when {
-                            idx % 3 == 0 -> AccentAmberSoft to AccentAmber
-                            idx % 3 == 1 -> AccentOrangeSoft to AccentOrange
-                            else -> AccentGreenSoft to AccentGreen
-                        }
-
+            // Swipeable 2-Page Content Body
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 240.dp, max = 420.dp),
+                verticalAlignment = Alignment.Top
+            ) { page ->
+                if (page == 0) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Auto-attach toggle
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(CanvasGray)
-                                .border(1.dp, BorderGray, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 10.dp, vertical = 9.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                .background(CeladonSoft.copy(alpha = 0.65f))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Image(
-                                painter = painterResource(fallbackRes),
-                                contentDescription = shop.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                            Text(
+                                text = "提问时自动携带预选酒店起点、坐标与营业时间",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = CeladonPrimary,
+                                modifier = Modifier.weight(1f)
                             )
+                            Switch(
+                                checked = attachPinboardOnSend,
+                                onCheckedChange = onToggleAttach,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = PureWhite,
+                                    checkedTrackColor = CeladonPrimary
+                                )
+                            )
+                        }
 
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        // Built-in Subset Map Entry Card (launches MapScope.PINNED directly!)
+                        if (pinnedSubsetMapCount > 0) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(CeladonSoft)
+                                    .border(1.dp, CeladonSoftBorder, RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        onDismiss()
+                                        onOpenPinnedSubsetMap()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(CeladonPrimary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.LocationOn,
+                                        contentDescription = null,
+                                        tint = PureWhite,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
-                                        text = shop.name,
-                                        fontSize = 13.5.sp,
+                                        text = "在地图中查看已选点位（$pinnedSubsetMapCount 处）",
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = InkPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
+                                        color = InkPrimary
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(hBg)
-                                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = hoursBadge.take(12),
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = hFg
-                                        )
-                                    }
-                                }
-                                val sub = listOfNotNull(
-                                    shop.rating?.let { "★ ${String.format(Locale.US, "%.1f", it)}" },
-                                    shop.averagePrice?.let { "人均 $it" },
-                                    shop.district.takeIf { it.isNotBlank() }
-                                ).joinToString(" · ")
-                                if (sub.isNotEmpty()) {
                                     Text(
-                                        text = sub,
+                                        text = "仅渲染你挑选的起点酒店与候选门店子集",
                                         fontSize = 11.sp,
-                                        color = InkMuted,
+                                        color = InkSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                            }
-
-                            IconButton(
-                                onClick = { onRemoveShop(shop.id) },
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = "移除",
-                                    tint = InkMuted,
-                                    modifier = Modifier.size(15.dp)
+                                Text(
+                                    text = "打开地图 →",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CeladonPrimary
                                 )
                             }
                         }
-                    }
-                }
 
-                Text(
-                    text = "一键叠加模糊时间 / 起点 / 朋友汇合约束",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = InkPrimary
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    chips.take(2).forEach { chip ->
-                        val active = chip.id in selectedIds
-                        FuzzyTogglePill(
-                            label = if (active) "✓ ${chip.label}" else chip.label,
-                            bg = if (active) chip.activeBg else chip.idleBg,
-                            fg = if (active) chip.activeFg else chip.idleFg,
-                            onClick = {
-                                selectedIds = if (active) selectedIds - chip.id else selectedIds + chip.id
-                            }
+                        // Dedicated Pinned Origin Hotel Slot
+                        Text(
+                            text = "已选入住酒店（出发起点）",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = InkSecondary
                         )
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    chips.drop(2).forEach { chip ->
-                        val active = chip.id in selectedIds
-                        FuzzyTogglePill(
-                            label = if (active) "✓ ${chip.label}" else chip.label,
-                            bg = if (active) chip.activeBg else chip.idleBg,
-                            fg = if (active) chip.activeFg else chip.idleFg,
-                            onClick = {
-                                selectedIds = if (active) selectedIds - chip.id else selectedIds + chip.id
+                        if (pinnedHotel != null) {
+                            SwipeablePinRow(
+                                key = pinnedHotel.id,
+                                onRemove = { onRemoveShop(pinnedHotel.id) }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Color(0xFFF0F6FB))
+                                        .border(1.dp, Color(0xFFCBDFEE), RoundedCornerShape(16.dp))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(11.dp))
+                                            .background(AccentBlue),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Hotel,
+                                            contentDescription = null,
+                                            tint = PureWhite,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(AccentBlue)
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text("起点酒店", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                                            }
+                                            Text(
+                                                text = com.foodagent.app.feature.spatial.SpatialMarkerHelper.shortDisplayName(pinnedHotel.name, 11),
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = InkPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            pinnedHotel.averagePrice?.let { price ->
+                                                Text(price, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CeladonPrimary)
+                                            }
+                                        }
+                                        val meta = listOfNotNull(
+                                            pinnedHotel.rating?.let { "★ ${String.format(Locale.US, "%.1f", it)}" },
+                                            pinnedHotel.yearLabel.takeIf { it.isNotBlank() },
+                                            pinnedHotel.address.ifBlank { pinnedHotel.district }.takeIf { it.isNotBlank() }
+                                        ).joinToString(" · ")
+                                        if (meta.isNotBlank()) {
+                                            Text(meta, fontSize = 11.sp, color = InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = { onRemoveShop(pinnedHotel.id) },
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.Close, contentDescription = "移除酒店", tint = InkMuted, modifier = Modifier.size(15.dp))
+                                    }
+                                }
                             }
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(CanvasGray)
-                        .border(1.2.dp, BrandCharcoal, RoundedCornerShape(14.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = "已组合给 Agent 的真实意图（可直接编辑）",
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = InkMuted
-                    )
-                    BasicTextField(
-                        value = customScenario,
-                        onValueChange = { customScenario = it },
-                        textStyle = TextStyle(
-                            fontSize = 12.5.sp,
-                            color = InkPrimary,
-                            lineHeight = 18.sp
-                        ),
-                        cursorBrush = SolidColor(BrandCharcoal),
-                        minLines = 3,
-                        maxLines = 5,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                FilledTonalButton(
-                    onClick = {
-                        val q = customScenario.trim().ifEmpty {
-                            "请根据预选车里的 ${pinnedShops.size} 家店，按营业时间与路程帮我安排顺路方案。"
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(CeladonCanvas)
+                                    .border(1.dp, GlassBorderSubtle, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 12.dp, vertical = 11.dp)
+                            ) {
+                                Text(
+                                    text = "尚未选定起点酒店：在对话「酒店」页签点「+ 加入预选起点」即可固定于此，不会重复发请求。",
+                                    fontSize = 11.5.sp,
+                                    color = InkMuted,
+                                    lineHeight = 16.5.sp
+                                )
+                            }
                         }
-                        onDismiss()
-                        onDispatchScenario(q, pinnedShops)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = BrandCharcoal,
-                        contentColor = PureWhite
-                    )
-                ) {
-                    Text(
-                        text = "交给 Agent 自主计算出发时间与顺路方案 →",
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+
+                        // Pinned Restaurants List
+                        Text(
+                            text = "已选探店清单 (${pinnedRestaurants.size} 家 · 左滑移除)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = InkSecondary
+                        )
+
+                        if (pinnedRestaurants.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(CeladonCanvas)
+                                    .padding(18.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "暂无预选门店。在推荐卡片或地图上点「+ 预选」即可加入。",
+                                    fontSize = 12.sp,
+                                    color = InkMuted
+                                )
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                pinnedRestaurants.forEachIndexed { idx, shop ->
+                                    val fallbackRes = fallbackShopDrawableRes(shop.name, idx + 1)
+                                    val hoursBadge = shop.openingHours.takeIf { it.isNotBlank() } ?: "核对营业时间"
+                                    val (hBg, hFg) = when {
+                                        idx % 3 == 0 -> AccentAmberSoft to AccentAmber
+                                        idx % 3 == 1 -> AccentOrangeSoft to AccentOrange
+                                        else -> CeladonSoft to CeladonPrimary
+                                    }
+                                    SwipeablePinRow(
+                                        key = shop.id,
+                                        onRemove = { onRemoveShop(shop.id) }
+                                    ) {
+                                        // Strictly opaque PureWhite foreground so red swipe background never bleeds through!
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(15.dp))
+                                                .background(PureWhite)
+                                                .border(1.dp, GlassBorder, RoundedCornerShape(15.dp))
+                                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Image(
+                                                painter = painterResource(fallbackRes),
+                                                contentDescription = shop.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(42.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                            )
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = shop.name,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = InkPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false)
+                                                    )
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(999.dp))
+                                                            .background(hBg)
+                                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = hoursBadge.take(12),
+                                                            fontSize = 9.5.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = hFg
+                                                        )
+                                                    }
+                                                }
+                                                val sub = listOfNotNull(
+                                                    shop.rating?.let { "★ ${String.format(Locale.US, "%.1f", it)}" },
+                                                    shop.averagePrice?.let { "人均 $it" },
+                                                    shop.district.ifBlank { shop.address }.takeIf { it.isNotBlank() }
+                                                ).joinToString(" · ")
+                                                if (sub.isNotEmpty()) {
+                                                    Text(sub, fontSize = 11.sp, color = InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            }
+                                            IconButton(
+                                                onClick = { onRemoveShop(shop.id) },
+                                                modifier = Modifier.size(26.dp)
+                                            ) {
+                                                Icon(Icons.Outlined.Close, contentDescription = "移除", tint = InkMuted, modifier = Modifier.size(15.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Next step shortcut into Tab 1 (`出发约束`)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(CeladonCanvas)
+                                .border(1.dp, GlassBorder, RoundedCornerShape(13.dp))
+                                .clickable { scope.launch { pagerState.animateScrollToPage(1) } }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "下一步：叠加休整时间 / 朋友汇合约束与意图",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CeladonPrimary
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                                contentDescription = null,
+                                tint = CeladonPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                } else {
+                    // Tab 1: Departure Constraints & Editable Prompt Composer
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "一键叠加模糊时间 / 起点 / 朋友汇合约束",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = InkPrimary
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            chips.take(2).forEach { chip ->
+                                val active = chip.id in selectedIds
+                                FuzzyTogglePill(
+                                    label = if (active) "✓ ${chip.label}" else chip.label,
+                                    bg = if (active) chip.activeBg else chip.idleBg,
+                                    fg = if (active) chip.activeFg else chip.idleFg,
+                                    onClick = {
+                                        selectedIds = if (active) selectedIds - chip.id else selectedIds + chip.id
+                                    }
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            chips.drop(2).forEach { chip ->
+                                val active = chip.id in selectedIds
+                                FuzzyTogglePill(
+                                    label = if (active) "✓ ${chip.label}" else chip.label,
+                                    bg = if (active) chip.activeBg else chip.idleBg,
+                                    fg = if (active) chip.activeFg else chip.idleFg,
+                                    onClick = {
+                                        selectedIds = if (active) selectedIds - chip.id else selectedIds + chip.id
+                                    }
+                                )
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(CeladonCanvas)
+                                .border(1.2.dp, CeladonPrimary.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = "已组合给 Agent 的真实意图（可直接编辑）",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CeladonPrimary
+                            )
+                            BasicTextField(
+                                value = customScenario,
+                                onValueChange = { customScenario = it },
+                                textStyle = TextStyle(
+                                    fontSize = 13.sp,
+                                    color = InkPrimary,
+                                    lineHeight = 19.sp
+                                ),
+                                cursorBrush = SolidColor(CeladonPrimary),
+                                minLines = 3,
+                                maxLines = 6,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            // Primary Dispatch CTA
+            FilledTonalButton(
+                onClick = {
+                    val q = customScenario.trim().ifEmpty {
+                        "请根据预选车里的点位，按营业时间与路程帮我安排顺路方案。"
+                    }
+                    onDismiss()
+                    onDispatchScenario(q, pinnedShops)
+                },
+                enabled = pinnedShops.isNotEmpty(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = CeladonPrimary,
+                    contentColor = PureWhite,
+                    disabledContainerColor = GlassMuted,
+                    disabledContentColor = InkMuted
+                )
+            ) {
+                Text(
+                    text = "交给 Agent 自主计算出发时间与顺路方案 →",
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(Modifier.height(6.dp))
         }
     }
+
+    if (showClearConfirm) {
+        LiquidGlassConfirmDialog(
+            title = "清空预选排程车？",
+            message = "将移除当前预选车内的全部 ${pinnedShops.size} 项酒店与门店收藏，不影响历史对话记录。",
+            confirmText = "确认清空",
+            isDestructive = true,
+            icon = Icons.Outlined.DeleteOutline,
+            onConfirm = onClearAll,
+            onDismiss = { showClearConfirm = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeablePinRow(
+    key: String,
+    onRemove: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onRemove()
+                true
+            } else {
+                false
+            }
+        }
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = false,
+        enableDismissFromEndToStart = true,
+        backgroundContent = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(AccentRed)
+                    .padding(horizontal = 18.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = PureWhite, modifier = Modifier.size(16.dp))
+                    Text("移除", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                }
+            }
+        },
+        content = { content() }
+    )
 }
 
 @Composable
@@ -467,7 +838,7 @@ private fun FuzzyTogglePill(
     ) {
         Text(
             text = label,
-            fontSize = 11.sp,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.Medium,
             color = fg
         )
@@ -475,12 +846,14 @@ private fun FuzzyTogglePill(
 }
 
 /**
- * Pure on-device zero-deployment settings & diagnostics sheet.
- * Pure white floating sheet (#FFFFFF) with cool-slate (#F5F6F8) grouped cards.
+ * 7-Tab Focused Swipeable Celadon Liquid Glass Settings, Archive Vault & About/Update Sheet:
+ * 0: 口碑源 | 1: 大模型 | 2: 高德定位 | 3: 偏好 | 4: 归档 N | 5: 诊断缓存 | 6: 关于
+ * Every destructive action (clear keys, clear cache, purge archive) is guarded by [LiquidGlassConfirmDialog].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsBottomSheet(
+    initialTabIndex: Int = 0,
     config: AppConfig,
     hasLlmApiKey: Boolean,
     llmApiKeyMasked: String,
@@ -494,6 +867,11 @@ fun SettingsBottomSheet(
     isRunningDiagnostics: Boolean,
     cacheStats: CacheStats,
     hasDiagnosticReport: Boolean,
+    archivedSessions: List<SessionThread>,
+    appUpdate: AppUpdateUiState,
+    repoUrl: String,
+    changelogUrl: String,
+    releasesUrl: String,
     onSaveSettings: (AppConfig, String?, String?) -> Unit,
     onClearLlmKey: () -> Unit,
     onClearAmapKey: () -> Unit,
@@ -508,10 +886,22 @@ fun SettingsBottomSheet(
     onClearToolCache: () -> Unit,
     onClearAllCaches: () -> Unit,
     onGetDiagnosticLogText: () -> String,
+    onPreviewArchivedSession: (String) -> Unit,
+    onRestoreArchivedSession: (String) -> Unit,
+    onPurgeArchivedSession: (String) -> Unit,
+    onPurgeAllArchivedSessions: () -> Unit,
+    onCheckAppUpdate: () -> Unit,
+    onDownloadLatestApk: () -> Unit,
+    onCancelApkDownload: () -> Unit,
+    onInstallDownloadedApk: () -> ApkInstallLaunchOutcome,
+    onOpenUnknownSourcesSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val clipboardManager = LocalClipboardManager.current
+    val pagerState = rememberPagerState(initialPage = initialTabIndex.coerceIn(0, 6), pageCount = { 7 })
+    val scope = rememberCoroutineScope()
+    val tabScrollState = rememberScrollState()
 
     var enableXhs by remember(config.enableXhs) { mutableStateOf(config.enableXhs) }
     var enableDianping by remember(config.enableDianping) { mutableStateOf(config.enableDianping) }
@@ -544,6 +934,17 @@ fun SettingsBottomSheet(
 
     var feedbackBanner by remember { mutableStateOf<String?>(null) }
 
+    // Liquid Glass Confirmation Modals state
+    var showClearLlmKeyDialog by remember { mutableStateOf(false) }
+    var showClearAmapKeyDialog by remember { mutableStateOf(false) }
+    var showClearToolCacheDialog by remember { mutableStateOf(false) }
+    var showClearAllCacheDialog by remember { mutableStateOf(false) }
+    var showBatteryGuideDialog by remember { mutableStateOf(false) }
+    var purgeTargetSession by remember { mutableStateOf<SessionThread?>(null) }
+    var showPurgeAllArchiveDialog by remember { mutableStateOf(false) }
+    var diagnosticViewerText by remember { mutableStateOf<String?>(null) }
+    var showInstallPermissionDialog by remember { mutableStateOf(false) }
+
     val buildEditedConfig = {
         AppConfig(
             llmBaseUrl = llmBaseUrl.trim().removeSuffix("/").ifEmpty { AppConfig.DEFAULT_LLM_BASE_URL },
@@ -566,34 +967,114 @@ fun SettingsBottomSheet(
     }
 
     val isHttpsValid = llmBaseUrl.trim().lowercase().startsWith("https://")
+    val saveAll = {
+        if (!isHttpsValid) {
+            feedbackBanner = "保存失败：LLM Base URL 必须以 https:// 开头"
+        } else {
+            onSaveSettings(
+                buildEditedConfig(),
+                llmApiKeyInput.takeIf { it.isNotBlank() },
+                amapApiKeyInput.takeIf { it.isNotBlank() }
+            )
+            llmApiKeyInput = ""
+            amapApiKeyInput = ""
+            feedbackBanner = "全部配置已保存（密钥已写入本机加密存储）"
+        }
+    }
+
+    val tabTitles = listOf(
+        "口碑源",
+        "大模型",
+        "高德定位",
+        "偏好",
+        if (archivedSessions.isNotEmpty()) "归档 ${archivedSessions.size}" else "归档",
+        "诊断缓存",
+        if (appUpdate.hasUpdateBadge) "关于 ●" else "关于"
+    )
+
+    LaunchedEffect(pagerState.currentPage) {
+        tabScrollState.animateScrollTo((pagerState.currentPage * 145).coerceAtLeast(0))
+    }
+
+    val dateFmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = PureWhite,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        containerColor = PureWhite.copy(alpha = 0.98f),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .width(38.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(GlassBorder)
+            )
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Header
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "端侧模型与数据源配置",
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = InkPrimary
-                )
-                Text(
-                    text = "纯手机端零部署运行 · 密钥仅存本机加密存储，绝不上传第三方",
-                    fontSize = 11.5.sp,
-                    color = InkMuted
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "端侧工作台配置",
+                        fontSize = 18.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = InkPrimary
+                    )
+                    Text(
+                        text = "纯手机端零部署 · 7 个独立分页 · 左右滑动切换",
+                        fontSize = 11.5.sp,
+                        color = InkMuted
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(CeladonPrimary)
+                        .clickable { saveAll() }
+                        .padding(horizontal = 13.dp, vertical = 7.dp)
+                ) {
+                    Text("保存", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                }
+            }
+
+            // 6-Tab Horizontal Glass Strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(tabScrollState),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                tabTitles.forEachIndexed { idx, label ->
+                    val active = pagerState.currentPage == idx
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (active) CeladonDeepInk else GlassMuted)
+                            .clickable { scope.launch { pagerState.animateScrollToPage(idx) } }
+                            .padding(horizontal = 13.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) PureWhite else InkSecondary
+                        )
+                    }
+                }
             }
 
             if (!isKeyStorePersistentEncrypted) {
@@ -602,14 +1083,14 @@ fun SettingsBottomSheet(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(AccentAmberSoft)
-                        .border(1.dp, AccentAmber.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                        .border(1.dp, AccentAmber.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 11.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = "当前设备 Android KeyStore 不可用：API Key 仅存本次会话内存，退出后需重填，绝不以明文落盘。",
-                        fontSize = 11.5.sp,
+                        text = "当前设备 Android KeyStore 不可用：API Key 仅存本次会话内存，退出后需重填。",
+                        fontSize = 11.sp,
                         color = AccentAmber,
-                        lineHeight = 16.sp
+                        lineHeight = 15.5.sp
                     )
                 }
             }
@@ -619,535 +1100,1233 @@ fun SettingsBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(AccentGreenSoft)
+                        .background(CeladonSoft)
+                        .clickable { feedbackBanner = null }
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
-                    Text(msg, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = AccentGreen)
+                    Text(msg, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = CeladonPrimary)
                 }
             }
 
-            // =================================================================
-            // Section 1: Core Data Sources (First-Class Citizens: XHS & Dianping)
-            // =================================================================
-            SectionHeader(
-                title = "核心数据源（一等公民 · 支持后台持续采集）",
-                subtitle = "小红书与大众点评默认开启，切后台、切微信或锁屏均自动持续采集不挂起；仅在平台触发滑块/登录验证时通知提醒，Cookie 仅存本机沙箱。"
-            )
+            // Focused Swipeable 6-Tab Content Body (each fits cleanly without endless scrolling!)
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 340.dp, max = 470.dp),
+                verticalAlignment = Alignment.Top
+            ) { page ->
+                when (page) {
+                    // Tab 0: 口碑源 (XHS, Dianping, Keep-Alive, Quota)
+                    0 -> Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SectionHeader(
+                            title = "核心口碑数据源（支持后台持续采集）",
+                            subtitle = "小红书与大众点评默认开启，切微信或锁屏不挂起；Cookie 仅存本机沙箱。"
+                        )
+                        FirstClassPlatformCard(
+                            title = "小红书 · 食客真实笔记与评论",
+                            loginState = xhsLoginState,
+                            todayCount = cacheStats.xhsDailyCount,
+                            dailyQuota = dailyQuotaInput.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                            checked = enableXhs,
+                            onCheckedChange = {
+                                enableXhs = it
+                                onToggleXhs(it)
+                            },
+                            onOpenAuth = { onOpenPlatformAuthSheet("xhs") }
+                        )
+                        FirstClassPlatformCard(
+                            title = "大众点评 · 商户档案与红黑榜核验",
+                            loginState = dianpingLoginState,
+                            todayCount = cacheStats.dianpingDailyCount,
+                            dailyQuota = dailyQuotaInput.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                            checked = enableDianping,
+                            onCheckedChange = {
+                                enableDianping = it
+                                onToggleDianping(it)
+                            },
+                            onOpenAuth = { onOpenPlatformAuthSheet("dianping") }
+                        )
+                        BackgroundKeepAliveCard(
+                            isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
+                            onRequestExemption = { showBatteryGuideDialog = true }
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = dailyQuotaInput,
+                                onValueChange = { dailyQuotaInput = it.filter { ch -> ch.isDigit() } },
+                                singleLine = true,
+                                label = { Text("每日抓取上限 (0=不限)", fontSize = 11.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(13.dp)
+                            )
+                            OutlinedTextField(
+                                value = cooldownMsInput,
+                                onValueChange = { cooldownMsInput = it.filter { ch -> ch.isDigit() } },
+                                singleLine = true,
+                                label = { Text("页面温和冷却 (ms)", fontSize = 11.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(13.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
 
-            FirstClassPlatformCard(
-                title = "小红书 · 食客真实笔记与评论",
-                loginState = xhsLoginState,
-                todayCount = cacheStats.xhsDailyCount,
-                dailyQuota = dailyQuotaInput.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0,
-                checked = enableXhs,
-                onCheckedChange = {
-                    enableXhs = it
-                    onToggleXhs(it)
-                },
-                onOpenAuth = { onOpenPlatformAuthSheet("xhs") }
-            )
+                    // Tab 1: 大模型 (LLM Endpoint, Encrypted Key, Model, Guardrails)
+                    1 -> Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("大语言模型（OpenAI 兼容）", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                                Text("支持任意标准 HTTPS /v1/chat/completions + Tools 接口", fontSize = 11.sp, color = InkMuted)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(CeladonSoft)
+                                    .clickable {
+                                        llmBaseUrl = AppConfig.DEFAULT_LLM_BASE_URL
+                                        llmModel = AppConfig.DEFAULT_LLM_MODEL
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text("默认 DeepSeek", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
+                            }
+                        }
 
-            FirstClassPlatformCard(
-                title = "大众点评 · 商户档案与红黑榜核验",
-                loginState = dianpingLoginState,
-                todayCount = cacheStats.dianpingDailyCount,
-                dailyQuota = dailyQuotaInput.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0,
-                checked = enableDianping,
-                onCheckedChange = {
-                    enableDianping = it
-                    onToggleDianping(it)
-                },
-                onOpenAuth = { onOpenPlatformAuthSheet("dianping") }
-            )
+                        OutlinedTextField(
+                            value = llmBaseUrl,
+                            onValueChange = { llmBaseUrl = it },
+                            singleLine = true,
+                            label = { Text("LLM Base URL (HTTPS)") },
+                            placeholder = { Text(AppConfig.DEFAULT_LLM_BASE_URL) },
+                            isError = llmBaseUrl.isNotBlank() && !isHttpsValid,
+                            supportingText = {
+                                if (llmBaseUrl.isNotBlank() && !isHttpsValid) {
+                                    Text("强制 HTTPS-only，请填写 https:// 开头", color = AccentRed, fontSize = 11.sp)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(13.dp)
+                        )
 
-            BackgroundKeepAliveCard(
-                isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
-                onRequestExemption = onRequestIgnoreBatteryOptimizations
-            )
+                        SecretKeyField(
+                            label = "LLM API Key",
+                            placeholder = if (hasLlmApiKey) "已加密保存 ($llmApiKeyMasked)，留空保持不变" else "输入 DeepSeek 或兼容平台 API Key",
+                            value = llmApiKeyInput,
+                            onValueChange = { llmApiKeyInput = it },
+                            visible = showLlmKey,
+                            onToggleVisible = { showLlmKey = !showLlmKey },
+                            hasSavedKey = hasLlmApiKey,
+                            savedMasked = llmApiKeyMasked,
+                            onClearSaved = { showClearLlmKeyDialog = true }
+                        )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = dailyQuotaInput,
-                    onValueChange = { dailyQuotaInput = it.filter { ch -> ch.isDigit() } },
-                    singleLine = true,
-                    label = { Text("每日抓取上限 (0=不限)", fontSize = 11.sp) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                OutlinedTextField(
-                    value = cooldownMsInput,
-                    onValueChange = { cooldownMsInput = it.filter { ch -> ch.isDigit() } },
-                    singleLine = true,
-                    label = { Text("页面温和冷却 (ms)", fontSize = 11.sp) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                )
+                        OutlinedTextField(
+                            value = llmModel,
+                            onValueChange = { llmModel = it },
+                            singleLine = true,
+                            label = { Text("模型名称 (Model)") },
+                            placeholder = { Text(AppConfig.DEFAULT_LLM_MODEL) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(13.dp)
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            listOf("deepseek-chat", "deepseek-reasoner").forEach { preset ->
+                                val selected = llmModel.trim() == preset
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (selected) CeladonPrimary else GlassMuted)
+                                        .clickable { llmModel = preset }
+                                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = preset,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) PureWhite else InkSecondary
+                                    )
+                                }
+                            }
+                        }
+
+                        Text("推理与预算护栏参数", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = temperatureInput,
+                                onValueChange = { temperatureInput = it },
+                                singleLine = true,
+                                label = { Text("Temperature", fontSize = 11.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(13.dp)
+                            )
+                            OutlinedTextField(
+                                value = maxRoundsInput,
+                                onValueChange = { maxRoundsInput = it.filter { ch -> ch.isDigit() } },
+                                singleLine = true,
+                                label = { Text("最大轮次 (默认6)", fontSize = 11.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(13.dp)
+                            )
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = maxInputTokensInput,
+                                onValueChange = { maxInputTokensInput = it.filter { ch -> ch.isDigit() } },
+                                singleLine = true,
+                                label = { Text("输入 Token 上限", fontSize = 11.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(13.dp)
+                            )
+                            OutlinedTextField(
+                                value = runTimeoutSecInput,
+                                onValueChange = { runTimeoutSecInput = it.filter { ch -> ch.isDigit() } },
+                                singleLine = true,
+                                label = { Text("调研超时 (秒)", fontSize = 11.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(13.dp)
+                            )
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = inputPriceInput,
+                                onValueChange = { inputPriceInput = it },
+                                singleLine = true,
+                                label = { Text("输入单价 ¥/1M", fontSize = 11.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(13.dp)
+                            )
+                            OutlinedTextField(
+                                value = outputPriceInput,
+                                onValueChange = { outputPriceInput = it },
+                                singleLine = true,
+                                label = { Text("输出单价 ¥/1M", fontSize = 11.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(13.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+
+                    // Tab 2: 高德定位 (Amap, Ctrip, On-Demand GPS)
+                    2 -> Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SectionHeader(
+                            title = "高德地理路网、携程与本机定位",
+                            subtitle = "高德仅向 restapi.amap.com 附带 Web 服务 Key；携程免 Key 直连。"
+                        )
+                        ToggleSettingRow(
+                            title = "高德地理与路网引擎（6 工具）",
+                            subtitle = "POI 核验、周边检索、驾车/步行/骑行/公交算路、距离矩阵、天气与本地营业时间引擎",
+                            checked = enableAmap,
+                            onCheckedChange = {
+                                enableAmap = it
+                                onToggleAmap(it)
+                            }
+                        )
+                        SecretKeyField(
+                            label = "高德 Web 服务 Key（非 Android SDK Key）",
+                            placeholder = if (hasAmapApiKey) "已加密保存 ($amapApiKeyMasked)，留空保持不变" else "填入高德开放平台「Web 服务」Key",
+                            value = amapApiKeyInput,
+                            onValueChange = { amapApiKeyInput = it },
+                            visible = showAmapKey,
+                            onToggleVisible = { showAmapKey = !showAmapKey },
+                            hasSavedKey = hasAmapApiKey,
+                            savedMasked = amapApiKeyMasked,
+                            onClearSaved = { showClearAmapKeyDialog = true }
+                        )
+                        ToggleSettingRow(
+                            title = "携程酒店搜索与详情（免 Key）",
+                            subtitle = "列表走 m.ctrip.com（房价/开业装修年份/品牌）；房型与点评不可达时自动降级",
+                            checked = enableCtrip,
+                            onCheckedChange = {
+                                enableCtrip = it
+                                onToggleCtrip(it)
+                            }
+                        )
+                        ToggleSettingRow(
+                            title = "按需授权本机 GPS 作为起点",
+                            subtitle = "仅在提问时读取 2 分钟内新鲜 WGS84 坐标并本机转 GCJ-02 供高德算路，绝不落盘、绝不发给 LLM",
+                            checked = config.attachRequestGpsOnce,
+                            onCheckedChange = onToggleAttachGps
+                        )
+                        Spacer(Modifier.height(6.dp))
+                    }
+
+                    // Tab 3: 偏好 (Long-term Preferences + Quick Append Tags)
+                    3 -> Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SectionHeader(
+                            title = "我的长期饮食与住宿偏好",
+                            subtitle = "自动注入 Agent 系统提示词，写下忌口、口味、预算或偏爱的连锁酒店集团。"
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                "不吃香菜",
+                                "偏爱本地老字号",
+                                "预算 200 以内",
+                                "2024 年后新装修",
+                                "华住会/如家优先",
+                                "拒绝网红排队店"
+                            ).forEach { tag ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(CeladonSoft)
+                                        .clickable {
+                                            userPreferences = if (userPreferences.isBlank()) tag else "$userPreferences，$tag"
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text("+ $tag", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = userPreferences,
+                            onValueChange = { userPreferences = it },
+                            minLines = 5,
+                            maxLines = 8,
+                            label = { Text("个人偏好文本") },
+                            placeholder = { Text("例如：不吃香菜，偏爱本地老字号早茶；住酒店优先 2024 年后装修的华住/如家，预算 200 以内。") },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        FilledTonalButton(
+                            onClick = { saveAll() },
+                            modifier = Modifier.fillMaxWidth().height(44.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = CeladonPrimary,
+                                contentColor = PureWhite
+                            )
+                        ) {
+                            Text("保存长期偏好", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    // Tab 4: 归档 (Archived Sessions Vault: Preview / Restore / Confirmed Purge)
+                    4 -> Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "已归档会话箱 (${archivedSessions.size})",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InkPrimary
+                                )
+                                Text(
+                                    text = "左滑删除的会话默认软归档于此，可只读预览、一键恢复或彻底清除。",
+                                    fontSize = 11.sp,
+                                    color = InkMuted
+                                )
+                            }
+                            if (archivedSessions.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(AccentRedSoft)
+                                        .clickable { showPurgeAllArchiveDialog = true }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text("全部清空", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AccentRed)
+                                }
+                            }
+                        }
+
+                        if (archivedSessions.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(CeladonCanvas)
+                                    .border(1.dp, GlassBorderSubtle, RoundedCornerShape(16.dp))
+                                    .padding(vertical = 32.dp, horizontal = 18.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Archive,
+                                        contentDescription = null,
+                                        tint = InkMuted,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                    Text("暂无已归档会话", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
+                                    Text("在历史抽屉左滑任意会话即可软归档，随时可恢复。", fontSize = 11.5.sp, color = InkMuted)
+                                }
+                            }
+                        } else {
+                            archivedSessions.forEach { archived ->
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = CeladonCanvas,
+                                    border = BorderStroke(1.dp, GlassBorder)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = archived.title,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = InkPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val archTime = dateFmt.format(Date(archived.archivedAt ?: archived.updatedAt))
+                                            Text(
+                                                text = "归档于 $archTime · ${archived.messages.size} 条消息 · ${archived.restaurantCount} 家候选",
+                                                fontSize = 11.sp,
+                                                color = InkMuted
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(PureWhite)
+                                                    .border(1.dp, GlassBorder, RoundedCornerShape(10.dp))
+                                                    .clickable {
+                                                        onDismiss()
+                                                        onPreviewArchivedSession(archived.sessionId)
+                                                    }
+                                                    .padding(vertical = 7.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text("只读预览", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(CeladonPrimary)
+                                                    .clickable {
+                                                        onRestoreArchivedSession(archived.sessionId)
+                                                        feedbackBanner = "已恢复会话「${archived.title.take(12)}」"
+                                                    }
+                                                    .padding(vertical = 7.dp),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(Icons.Outlined.Restore, contentDescription = null, tint = PureWhite, modifier = Modifier.size(13.dp))
+                                                Spacer(Modifier.width(3.dp))
+                                                Text("恢复", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(AccentRedSoft)
+                                                    .clickable { purgeTargetSession = archived }
+                                                    .padding(horizontal = 11.dp, vertical = 7.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text("清除", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = AccentRed)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Tab 5: 诊断缓存 (4-Item Diagnostics + SQLite Cache + Sanitized Log Viewer)
+                    5 -> Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("4 项连通性与权限自检", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (isRunningDiagnostics) GlassMuted else CeladonPrimary)
+                                    .clickable(enabled = !isRunningDiagnostics) {
+                                        if (!isHttpsValid) {
+                                            feedbackBanner = "检测失败：LLM Base URL 必须以 https:// 开头"
+                                        } else {
+                                            onSaveSettings(
+                                                buildEditedConfig(),
+                                                llmApiKeyInput.takeIf { it.isNotBlank() },
+                                                amapApiKeyInput.takeIf { it.isNotBlank() }
+                                            )
+                                            llmApiKeyInput = ""
+                                            amapApiKeyInput = ""
+                                            onRunDiagnostics()
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = if (isRunningDiagnostics) "检测中…" else "一键检测",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isRunningDiagnostics) InkMuted else PureWhite
+                                )
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            diagnostics.forEach { item ->
+                                val (bg, dot, textColor) = when (item.status) {
+                                    DiagnosticStatus.OK -> Triple(CeladonSoft, CeladonPrimary, CeladonPrimary)
+                                    DiagnosticStatus.WARN -> Triple(AccentAmberSoft, AccentAmber, AccentAmber)
+                                    DiagnosticStatus.ERROR -> Triple(AccentRedSoft, AccentRed, AccentRed)
+                                    DiagnosticStatus.CHECKING -> Triple(AccentBlueSoft, AccentBlue, AccentBlue)
+                                    DiagnosticStatus.IDLE -> Triple(CeladonCanvas, InkMuted, InkSecondary)
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(13.dp))
+                                        .background(bg)
+                                        .border(1.dp, GlassBorderSubtle, RoundedCornerShape(13.dp))
+                                        .padding(horizontal = 11.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dot))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(item.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                                        Text(item.message, fontSize = 11.sp, color = textColor, lineHeight = 15.sp)
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = GlassBorderSubtle)
+
+                        // Cache Stats Card
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(CeladonCanvas)
+                                .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "本地工具缓存 ${cacheStats.toolCacheCount} 条 · 历史档案 ${cacheStats.shopProfileCount} / ${AgentCacheStore.MAX_SHOP_PROFILES} 条",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InkPrimary
+                            )
+                            val sizeKb = cacheStats.dbSizeBytes / 1024.0
+                            Text(
+                                text = "今日采集：小红书 ${cacheStats.xhsDailyCount} 次 · 点评 ${cacheStats.dianpingDailyCount} 次 · 数据库约 ${String.format(Locale.US, "%.1f", sizeKb)} KB",
+                                fontSize = 11.sp,
+                                color = InkMuted
+                            )
+                        }
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { showClearToolCacheDialog = true },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp)
+                            ) {
+                                Text("清空工具缓存", fontSize = 12.sp, color = InkPrimary)
+                            }
+                            OutlinedButton(
+                                onClick = { showClearAllCacheDialog = true },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp)
+                            ) {
+                                Text("清空全部缓存", fontSize = 12.sp, color = AccentRed)
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = { diagnosticViewerText = onGetDiagnosticLogText() },
+                            modifier = Modifier.fillMaxWidth().height(44.dp),
+                            shape = RoundedCornerShape(13.dp)
+                        ) {
+                            Icon(Icons.Outlined.Description, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (hasDiagnosticReport) "查看并复制脱敏诊断日志" else "查看当前诊断摘要",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InkPrimary
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+
+                    // Tab 6: 关于与更新 (Brand Hero + GitHub Releases Checker + In-App APK Updater)
+                    else -> AboutAndUpdateTabContent(
+                        appUpdate = appUpdate,
+                        repoUrl = repoUrl,
+                        changelogUrl = changelogUrl,
+                        releasesUrl = releasesUrl,
+                        onCheckUpdate = onCheckAppUpdate,
+                        onDownloadApk = onDownloadLatestApk,
+                        onCancelDownload = onCancelApkDownload,
+                        onInstallApk = {
+                            when (onInstallDownloadedApk()) {
+                                ApkInstallLaunchOutcome.LAUNCHED -> {
+                                    feedbackBanner = "已唤起系统安装器，请按系统提示完成更新"
+                                }
+                                ApkInstallLaunchOutcome.NEEDS_UNKNOWN_SOURCE_PERMISSION -> {
+                                    showInstallPermissionDialog = true
+                                }
+                                ApkInstallLaunchOutcome.FILE_MISSING -> {
+                                    feedbackBanner = "本地安装包已失效，请重新下载"
+                                }
+                                ApkInstallLaunchOutcome.FAILED -> {
+                                    feedbackBanner = "无法拉起系统安装器，可点击在浏览器打开 Release 手动下载"
+                                }
+                            }
+                        },
+                        onOpenUrl = { url, label -> ExternalAppLauncher.openWebUrl(context, url, label) }
+                    )
+                }
             }
 
-            HorizontalDivider(color = BorderGray)
+            Spacer(Modifier.height(4.dp))
+        }
+    }
 
-            // =================================================================
-            // Section 2: LLM Configuration (DeepSeek / Standard OpenAI Compatible)
-            // =================================================================
+    // All Destructive & Guide Liquid Glass Modals
+    if (showClearLlmKeyDialog) {
+        LiquidGlassConfirmDialog(
+            title = "清除已加密的 LLM API Key？",
+            message = "清除后需重新填入兼容 OpenAI 接口的 API Key 才能继续端侧调研。",
+            confirmText = "确认清除",
+            isDestructive = true,
+            icon = Icons.Outlined.WarningAmber,
+            onConfirm = {
+                llmApiKeyInput = ""
+                onClearLlmKey()
+                feedbackBanner = "已清除本机保存的 LLM API Key"
+            },
+            onDismiss = { showClearLlmKeyDialog = false }
+        )
+    }
+
+    if (showClearAmapKeyDialog) {
+        LiquidGlassConfirmDialog(
+            title = "清除已加密的高德 Web 服务 Key？",
+            message = "清除后将无法调用高德 POI 定位、天气与真实路网算路工具。",
+            confirmText = "确认清除",
+            isDestructive = true,
+            icon = Icons.Outlined.WarningAmber,
+            onConfirm = {
+                amapApiKeyInput = ""
+                onClearAmapKey()
+                feedbackBanner = "已清除本机保存的高德 Web 服务 Key"
+            },
+            onDismiss = { showClearAmapKeyDialog = false }
+        )
+    }
+
+    if (showClearToolCacheDialog) {
+        LiquidGlassConfirmDialog(
+            title = "清空本地工具缓存？",
+            message = "将清除过期及有效的临时工具查询缓存，保留你的历史店铺档案、预选车与全部会话。",
+            confirmText = "清空缓存",
+            isDestructive = false,
+            icon = Icons.Outlined.DeleteOutline,
+            onConfirm = {
+                onClearToolCache()
+                feedbackBanner = "已清空工具缓存"
+            },
+            onDismiss = { showClearToolCacheDialog = false }
+        )
+    }
+
+    if (showClearAllCacheDialog) {
+        LiquidGlassConfirmDialog(
+            title = "清空全部缓存与店铺档案？",
+            message = "将删除全部 SQLite 工具缓存及历史店铺档案（${cacheStats.shopProfileCount} 条），此操作不可恢复。",
+            confirmText = "全部清空",
+            isDestructive = true,
+            icon = Icons.Outlined.DeleteForever,
+            onConfirm = {
+                onClearAllCaches()
+                feedbackBanner = "已清空工具缓存与历史店铺档案"
+            },
+            onDismiss = { showClearAllCacheDialog = false }
+        )
+    }
+
+    if (showBatteryGuideDialog) {
+        LiquidGlassConfirmDialog(
+            title = "开启后台持续采集保活",
+            message = "在国产系统（小米 / 华为 / OPPO / vivo）中，将「食途」加入无限制电池白名单后，切去微信或锁屏时小红书与大众点评端侧采集也不会被系统误杀。",
+            confirmText = "前往系统设置",
+            isDestructive = false,
+            icon = Icons.Outlined.BatteryChargingFull,
+            onConfirm = onRequestIgnoreBatteryOptimizations,
+            onDismiss = { showBatteryGuideDialog = false }
+        )
+    }
+
+    purgeTargetSession?.let { target ->
+        LiquidGlassConfirmDialog(
+            title = "彻底删除已归档会话？",
+            message = "将永久清除「${target.title}」及其全部 ${target.messages.size} 条记录，删除后无法再恢复。",
+            confirmText = "彻底清除",
+            isDestructive = true,
+            icon = Icons.Outlined.DeleteForever,
+            onConfirm = {
+                onPurgeArchivedSession(target.sessionId)
+                feedbackBanner = "已彻底清除「${target.title.take(12)}」"
+            },
+            onDismiss = { purgeTargetSession = null }
+        )
+    }
+
+    if (showPurgeAllArchiveDialog) {
+        LiquidGlassConfirmDialog(
+            title = "清空全部归档会话箱？",
+            message = "将永久删除全部 ${archivedSessions.size} 条已归档会话，操作不可撤销。",
+            confirmText = "全部清除",
+            isDestructive = true,
+            icon = Icons.Outlined.DeleteForever,
+            onConfirm = {
+                onPurgeAllArchivedSessions()
+                feedbackBanner = "已清空归档会话箱"
+            },
+            onDismiss = { showPurgeAllArchiveDialog = false }
+        )
+    }
+
+    diagnosticViewerText?.let { log ->
+        DiagnosticLogViewerDialog(
+            logText = log,
+            onDismiss = { diagnosticViewerText = null }
+        )
+    }
+
+    if (showInstallPermissionDialog) {
+        LiquidGlassConfirmDialog(
+            title = "需要授权「安装未知应用」",
+            message = "Android 系统要求先为「食途 · Where-In」开启「允许来自此来源的应用」权限，才可直接唤起系统安装包更新。",
+            confirmText = "去系统授权",
+            icon = Icons.Outlined.SystemUpdateAlt,
+            onConfirm = onOpenUnknownSourcesSettings,
+            onDismiss = { showInstallPermissionDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun AboutAndUpdateTabContent(
+    appUpdate: AppUpdateUiState,
+    repoUrl: String,
+    changelogUrl: String,
+    releasesUrl: String,
+    onCheckUpdate: () -> Unit,
+    onDownloadApk: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onInstallApk: () -> Unit,
+    onOpenUrl: (url: String, label: String) -> Unit
+) {
+    val latest = appUpdate.latestRelease
+    val checkFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(11.dp)
+    ) {
+        // 1. Celadon Brand Identity Card
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = CeladonCanvas,
+            border = BorderStroke(1.dp, CeladonSoftBorder)
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(CeladonPrimary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_foreground),
+                        contentDescription = "食途图标",
+                        modifier = Modifier.size(48.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "食途 · Where-In",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = InkPrimary
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(CeladonSoft)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "v${appUpdate.currentVersionName}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CeladonPrimary
+                            )
+                        }
+                    }
                     Text(
-                        text = "大语言模型配置（DeepSeek / OpenAI 兼容）",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = InkPrimary
+                        text = "纯手机端零部署「吃·住·行」多源调研 Agent",
+                        fontSize = 11.5.sp,
+                        color = InkSecondary
                     )
                     Text(
-                        text = "支持任意标准 /v1/chat/completions + Function Calling HTTPS 接口",
-                        fontSize = 11.sp,
+                        text = "Build ${appUpdate.currentVersionCode} · #${appUpdate.gitSha} · SemVer 2.0",
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace,
                         color = InkMuted
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(CanvasGray)
-                        .border(1.dp, BorderGray, RoundedCornerShape(999.dp))
-                        .clickable {
-                            llmBaseUrl = AppConfig.DEFAULT_LLM_BASE_URL
-                            llmModel = AppConfig.DEFAULT_LLM_MODEL
-                        }
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
-                ) {
-                    Text("默认 DeepSeek", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
-                }
             }
+        }
 
-            OutlinedTextField(
-                value = llmBaseUrl,
-                onValueChange = { llmBaseUrl = it },
-                singleLine = true,
-                label = { Text("LLM Base URL (HTTPS)") },
-                placeholder = { Text(AppConfig.DEFAULT_LLM_BASE_URL) },
-                isError = llmBaseUrl.isNotBlank() && !isHttpsValid,
-                supportingText = {
-                    if (llmBaseUrl.isNotBlank() && !isHttpsValid) {
-                        Text("全局强制 HTTPS-only，请填写 https:// 开头的接口地址", color = AccentRed, fontSize = 11.sp)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+        // 2. GitHub Releases Update Card
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = PureWhite,
+            border = BorderStroke(
+                1.dp,
+                if (appUpdate.hasUpdateBadge) CeladonPrimary else GlassBorder
             )
-
-            SecretKeyField(
-                label = "LLM API Key",
-                placeholder = if (hasLlmApiKey) "已加密保存 ($llmApiKeyMasked)，留空保持不变" else "输入 DeepSeek 或兼容平台 API Key",
-                value = llmApiKeyInput,
-                onValueChange = { llmApiKeyInput = it },
-                visible = showLlmKey,
-                onToggleVisible = { showLlmKey = !showLlmKey },
-                hasSavedKey = hasLlmApiKey,
-                savedMasked = llmApiKeyMasked,
-                onClearSaved = {
-                    llmApiKeyInput = ""
-                    onClearLlmKey()
-                    feedbackBanner = "已清除本机保存的 LLM API Key"
-                }
-            )
-
-            OutlinedTextField(
-                value = llmModel,
-                onValueChange = { llmModel = it },
-                singleLine = true,
-                label = { Text("模型名称 (Model)") },
-                placeholder = { Text(AppConfig.DEFAULT_LLM_MODEL) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                listOf("deepseek-chat", "deepseek-reasoner").forEach { presetModel ->
-                    val selected = llmModel.trim() == presetModel
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) BrandCharcoal else CanvasGray)
-                            .clickable { llmModel = presetModel }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = presetModel,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (selected) PureWhite else InkSecondary
-                        )
-                    }
-                }
-            }
-
-            // Reasoning & Guardrail Parameters
-            Text(
-                text = "模型推理与预算护栏参数",
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = InkPrimary
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = temperatureInput,
-                    onValueChange = { temperatureInput = it },
-                    singleLine = true,
-                    label = { Text("Temperature (0~2)", fontSize = 11.sp) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                OutlinedTextField(
-                    value = maxRoundsInput,
-                    onValueChange = { maxRoundsInput = it.filter { ch -> ch.isDigit() } },
-                    singleLine = true,
-                    label = { Text("最大轮次 (默认 6)", fontSize = 11.sp) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = maxInputTokensInput,
-                    onValueChange = { maxInputTokensInput = it.filter { ch -> ch.isDigit() } },
-                    singleLine = true,
-                    label = { Text("输入 Token 上限", fontSize = 11.sp) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                OutlinedTextField(
-                    value = runTimeoutSecInput,
-                    onValueChange = { runTimeoutSecInput = it.filter { ch -> ch.isDigit() } },
-                    singleLine = true,
-                    label = { Text("调研超时 (秒)", fontSize = 11.sp) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = inputPriceInput,
-                    onValueChange = { inputPriceInput = it },
-                    singleLine = true,
-                    label = { Text("输入单价 ¥/1M (可选)", fontSize = 11.sp) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                OutlinedTextField(
-                    value = outputPriceInput,
-                    onValueChange = { outputPriceInput = it },
-                    singleLine = true,
-                    label = { Text("输出单价 ¥/1M (可选)", fontSize = 11.sp) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                )
-            }
-
-            HorizontalDivider(color = BorderGray)
-
-            // =================================================================
-            // Section 3: Amap, Ctrip & On-Demand GPS
-            // =================================================================
-            SectionHeader(
-                title = "高德地图、携程酒店与手机定位",
-                subtitle = "高德仅在向 restapi.amap.com 请求时附加 Web 服务 Key；携程免 Key 直连。"
-            )
-
-            ToggleSettingRow(
-                title = "高德地理与路网引擎（6 工具）",
-                subtitle = "POI 核验、周边检索、驾车/步行/骑行/公交算路、距离矩阵、天气与本地营业时间引擎",
-                checked = enableAmap,
-                onCheckedChange = {
-                    enableAmap = it
-                    onToggleAmap(it)
-                }
-            )
-
-            SecretKeyField(
-                label = "高德 Web 服务 Key（非 Android SDK Key）",
-                placeholder = if (hasAmapApiKey) "已加密保存 ($amapApiKeyMasked)，留空保持不变" else "填入高德开放平台「Web 服务」Key",
-                value = amapApiKeyInput,
-                onValueChange = { amapApiKeyInput = it },
-                visible = showAmapKey,
-                onToggleVisible = { showAmapKey = !showAmapKey },
-                hasSavedKey = hasAmapApiKey,
-                savedMasked = amapApiKeyMasked,
-                onClearSaved = {
-                    amapApiKeyInput = ""
-                    onClearAmapKey()
-                    feedbackBanner = "已清除本机保存的高德 Web 服务 Key"
-                }
-            )
-
-            ToggleSettingRow(
-                title = "携程酒店搜索与详情（免 Key）",
-                subtitle = "列表走 m.ctrip.com（价格/开业装修年份/品牌展开）；房型与点评走 hk.trip.com 不可达时自动降级",
-                checked = enableCtrip,
-                onCheckedChange = {
-                    enableCtrip = it
-                    onToggleCtrip(it)
-                }
-            )
-
-            ToggleSettingRow(
-                title = "按需授权本机 GPS 作为起点",
-                subtitle = "仅在提问时读取 2 分钟内新鲜 WGS84 坐标并本机转 GCJ-02 供高德算路，绝不落盘、绝不发给 LLM",
-                checked = config.attachRequestGpsOnce,
-                onCheckedChange = onToggleAttachGps
-            )
-
-            HorizontalDivider(color = BorderGray)
-
-            // =================================================================
-            // Section 4: Personal Long-Term Preferences
-            // =================================================================
-            SectionHeader(
-                title = "我的长期偏好（直接注入系统提示词）",
-                subtitle = "写下忌口、口味、预算或偏爱的连锁酒店集团，无需每次重复说明。"
-            )
-
-            OutlinedTextField(
-                value = userPreferences,
-                onValueChange = { userPreferences = it },
-                minLines = 3,
-                maxLines = 5,
-                label = { Text("个人偏好文本") },
-                placeholder = { Text("例如：不吃香菜，偏爱本地老字号与重口味；住酒店优先 2024 年后装修的华住/如家，预算 200 以内。") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
-            )
-
-            // Primary Save + 4-Item Diagnostic Action Bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilledTonalButton(
-                    onClick = {
-                        if (!isHttpsValid) {
-                            feedbackBanner = "保存失败：LLM Base URL 必须以 https:// 开头"
-                            return@FilledTonalButton
-                        }
-                        onSaveSettings(
-                            buildEditedConfig(),
-                            llmApiKeyInput.takeIf { it.isNotBlank() },
-                            amapApiKeyInput.takeIf { it.isNotBlank() }
-                        )
-                        llmApiKeyInput = ""
-                        amapApiKeyInput = ""
-                        feedbackBanner = "全部配置已保存（密钥已写入本机加密存储）"
-                    },
-                    modifier = Modifier.weight(1f).height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = BrandCharcoal,
-                        contentColor = PureWhite
-                    )
-                ) {
-                    Text("保存全部配置", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        if (!isHttpsValid) {
-                            feedbackBanner = "检测失败：LLM Base URL 必须以 https:// 开头"
-                            return@OutlinedButton
-                        }
-                        onSaveSettings(
-                            buildEditedConfig(),
-                            llmApiKeyInput.takeIf { it.isNotBlank() },
-                            amapApiKeyInput.takeIf { it.isNotBlank() }
-                        )
-                        llmApiKeyInput = ""
-                        amapApiKeyInput = ""
-                        onRunDiagnostics()
-                    },
-                    enabled = !isRunningDiagnostics,
-                    modifier = Modifier.weight(1f).height(46.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(
-                        text = if (isRunningDiagnostics) "检测中…" else "一键检测 4 项配置",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = InkPrimary
-                    )
-                }
-            }
-
-            // =================================================================
-            // Section 5: 4-Item Configuration Diagnostics
-            // =================================================================
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                diagnostics.forEach { item ->
-                    val (bg, dot, textColor) = when (item.status) {
-                        DiagnosticStatus.OK -> Triple(AccentGreenSoft, AccentGreen, AccentGreen)
-                        DiagnosticStatus.WARN -> Triple(AccentAmberSoft, AccentAmber, AccentAmber)
-                        DiagnosticStatus.ERROR -> Triple(AccentRedSoft, AccentRed, AccentRed)
-                        DiagnosticStatus.CHECKING -> Triple(AccentBlueSoft, AccentBlue, AccentBlue)
-                        DiagnosticStatus.IDLE -> Triple(CanvasGray, InkMuted, InkSecondary)
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(bg)
-                            .border(1.dp, BorderGray, RoundedCornerShape(11.dp))
-                            .padding(horizontal = 11.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(dot)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(item.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
-                            Text(item.message, fontSize = 11.sp, color = textColor, lineHeight = 15.sp)
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider(color = BorderGray)
-
-            // =================================================================
-            // Section 6: Local Cache & Sanitized Diagnostic Log Export
-            // =================================================================
-            SectionHeader(
-                title = "本地缓存与脱敏诊断日志",
-                subtitle = "工具结果缓存与历史店铺档案存于本机 SQLite（上限 ${AgentCacheStore.MAX_SHOP_PROFILES} 条 LRU），卸载即清空。"
-            )
-
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(CanvasGray)
-                    .border(1.dp, BorderGray, RoundedCornerShape(12.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "工具缓存 ${cacheStats.toolCacheCount} 条 · 历史档案 ${cacheStats.shopProfileCount} / ${AgentCacheStore.MAX_SHOP_PROFILES} 条",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = InkPrimary
-                )
-                val sizeKb = (cacheStats.dbSizeBytes / 1024.0)
-                Text(
-                    text = "今日加载：小红书 ${cacheStats.xhsDailyCount} 次 · 点评 ${cacheStats.dianpingDailyCount} 次 · 数据库约 ${String.format(Locale.US, "%.1f", sizeKb)} KB",
-                    fontSize = 11.sp,
-                    color = InkMuted
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        onClearToolCache()
-                        feedbackBanner = "已清空工具缓存"
-                    },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("清空工具缓存", fontSize = 11.5.sp, color = InkPrimary)
-                }
-                OutlinedButton(
-                    onClick = {
-                        onClearAllCaches()
-                        feedbackBanner = "已清空工具缓存与历史店铺档案"
-                    },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                ) {
-                    Text("清空全部缓存", fontSize = 11.5.sp, color = AccentRed)
-                }
-            }
-
-            OutlinedButton(
-                onClick = {
-                    val reportText = onGetDiagnosticLogText()
-                    clipboardManager.setText(AnnotatedString(reportText))
-                    feedbackBanner = if (hasDiagnosticReport) {
-                        "已复制最近一轮脱敏诊断日志（Key 与 Cookie 已自动打码）"
-                    } else {
-                        "已复制当前诊断摘要（暂无调研记录）"
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = when (appUpdate.status) {
+                                AppUpdateStatus.UP_TO_DATE -> Icons.Outlined.CheckCircle
+                                AppUpdateStatus.UPDATE_AVAILABLE, AppUpdateStatus.READY_TO_INSTALL -> Icons.Outlined.SystemUpdateAlt
+                                AppUpdateStatus.ERROR -> Icons.Outlined.WarningAmber
+                                else -> Icons.Outlined.CloudDownload
+                            },
+                            contentDescription = null,
+                            tint = when (appUpdate.status) {
+                                AppUpdateStatus.ERROR -> AccentRed
+                                AppUpdateStatus.UPDATE_AVAILABLE, AppUpdateStatus.READY_TO_INSTALL, AppUpdateStatus.UP_TO_DATE -> CeladonPrimary
+                                else -> InkSecondary
+                            },
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "版本检查与在线更新",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = InkPrimary
+                        )
                     }
-                },
-                modifier = Modifier.fillMaxWidth().height(44.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.ContentCopy,
-                    contentDescription = null,
-                    tint = InkPrimary,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "一键复制脱敏诊断日志",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = InkPrimary
-                )
-            }
 
-            Spacer(Modifier.height(14.dp))
+                    appUpdate.lastCheckedAtMs?.let { ts ->
+                        Text(
+                            text = "检测于 ${checkFmt.format(Date(ts))}",
+                            fontSize = 10.5.sp,
+                            color = InkMuted
+                        )
+                    }
+                }
+
+                // Live status summary box
+                val (statusBg, statusFg) = when (appUpdate.status) {
+                    AppUpdateStatus.UPDATE_AVAILABLE, AppUpdateStatus.READY_TO_INSTALL -> CeladonSoft to CeladonPrimary
+                    AppUpdateStatus.ERROR -> AccentRedSoft to AccentRed
+                    AppUpdateStatus.NO_RELEASES -> AccentAmberSoft to AccentAmber
+                    else -> CeladonCanvas to InkSecondary
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(statusBg)
+                        .padding(horizontal = 11.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (appUpdate.status == AppUpdateStatus.CHECKING || appUpdate.status == AppUpdateStatus.VERIFYING) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(15.dp),
+                            strokeWidth = 2.dp,
+                            color = CeladonPrimary
+                        )
+                    }
+                    Text(
+                        text = appUpdate.statusMessage,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = statusFg,
+                        lineHeight = 17.sp
+                    )
+                }
+
+                // Live Streaming Download Progress Bar
+                if (appUpdate.status == AppUpdateStatus.DOWNLOADING) {
+                    val total = appUpdate.totalBytes.coerceAtLeast(1L)
+                    val fraction = (appUpdate.downloadedBytes.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                    val dlMb = appUpdate.downloadedBytes / (1024.0 * 1024.0)
+                    val totMb = appUpdate.totalBytes / (1024.0 * 1024.0)
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        LinearProgressIndicator(
+                            progress = { if (appUpdate.totalBytes > 0L) fraction else 0f },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = CeladonPrimary,
+                            trackColor = GlassMuted
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (appUpdate.totalBytes > 0L) {
+                                    String.format(Locale.US, "已下载 %.1f MB / %.1f MB", dlMb, totMb)
+                                } else {
+                                    String.format(Locale.US, "已下载 %.1f MB", dlMb)
+                                },
+                                fontSize = 11.sp,
+                                color = InkSecondary
+                            )
+                            Text(
+                                text = if (appUpdate.totalBytes > 0L) "${(fraction * 100).toInt()}%" else "下载中…",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CeladonPrimary
+                            )
+                        }
+                    }
+                }
+
+                // Latest Release Notes (Markdown) when fetched from GitHub
+                if (latest != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(CeladonCanvas)
+                            .border(1.dp, GlassBorderSubtle, RoundedCornerShape(13.dp))
+                            .padding(11.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${latest.tagName} 更新内容",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = InkPrimary
+                            )
+                            if (latest.apkSizeBytes > 0L) {
+                                val sizeMb = latest.apkSizeBytes / (1024.0 * 1024.0)
+                                Text(
+                                    text = String.format(Locale.US, "APK %.1f MB", sizeMb),
+                                    fontSize = 10.5.sp,
+                                    color = InkMuted
+                                )
+                            }
+                        }
+                        if (latest.bodyMarkdown.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 160.dp)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                MarkdownText(markdown = latest.bodyMarkdown)
+                            }
+                        } else {
+                            Text(
+                                text = "本次发布未填写额外文字说明，可前往 GitHub 查看完整变更记录。",
+                                fontSize = 11.5.sp,
+                                color = InkMuted
+                            )
+                        }
+                    }
+                }
+
+                // Action Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    when (appUpdate.status) {
+                        AppUpdateStatus.DOWNLOADING -> {
+                            OutlinedButton(
+                                onClick = onCancelDownload,
+                                modifier = Modifier.fillMaxWidth().height(42.dp),
+                                shape = RoundedCornerShape(13.dp)
+                            ) {
+                                Text("取消下载", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = AccentRed)
+                            }
+                        }
+
+                        AppUpdateStatus.READY_TO_INSTALL -> {
+                            FilledTonalButton(
+                                onClick = onInstallApk,
+                                modifier = Modifier.fillMaxWidth().height(44.dp),
+                                shape = RoundedCornerShape(13.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = CeladonPrimary,
+                                    contentColor = PureWhite
+                                )
+                            ) {
+                                Icon(Icons.Outlined.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("立即安装 ${latest?.tagName.orEmpty()}", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        AppUpdateStatus.UPDATE_AVAILABLE -> {
+                            FilledTonalButton(
+                                onClick = {
+                                    if (!latest?.apkDownloadUrl.isNullOrBlank()) {
+                                        onDownloadApk()
+                                    } else {
+                                        onOpenUrl(latest?.htmlUrl ?: releasesUrl, "GitHub Release")
+                                    }
+                                },
+                                modifier = Modifier.weight(1.3f).height(44.dp),
+                                shape = RoundedCornerShape(13.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = CeladonPrimary,
+                                    contentColor = PureWhite
+                                )
+                            ) {
+                                Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = if (!latest?.apkDownloadUrl.isNullOrBlank()) "下载并更新" else "前往下载",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { onOpenUrl(latest?.htmlUrl ?: releasesUrl, "GitHub Release") },
+                                modifier = Modifier.weight(1f).height(44.dp),
+                                shape = RoundedCornerShape(13.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp)
+                            ) {
+                                Text("浏览器下载", fontSize = 12.sp, color = InkPrimary)
+                            }
+                        }
+
+                        else -> {
+                            FilledTonalButton(
+                                onClick = onCheckUpdate,
+                                enabled = appUpdate.status != AppUpdateStatus.CHECKING && appUpdate.status != AppUpdateStatus.VERIFYING,
+                                modifier = Modifier.weight(1.25f).height(44.dp),
+                                shape = RoundedCornerShape(13.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = CeladonPrimary,
+                                    contentColor = PureWhite
+                                )
+                            ) {
+                                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = if (appUpdate.status == AppUpdateStatus.CHECKING) "检查中…" else "检查 GitHub 更新",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { onOpenUrl(latest?.htmlUrl ?: releasesUrl, "GitHub Releases") },
+                                modifier = Modifier.weight(1f).height(44.dp),
+                                shape = RoundedCornerShape(13.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp)
+                            ) {
+                                Text("历史版本", fontSize = 12.sp, color = InkPrimary)
+                            }
+                        }
+                    }
+                }
+            }
         }
+
+        // 3. Open-Source Links & Privacy Guarantee Card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(CeladonCanvas)
+                .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
+        ) {
+            AboutLinkRow(
+                icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                title = "GitHub 开源仓库",
+                subtitle = "${appUpdate.repoOwner}/${appUpdate.repoName} · MIT License",
+                onClick = { onOpenUrl(repoUrl, "GitHub 仓库") }
+            )
+            HorizontalDivider(color = GlassBorderSubtle, modifier = Modifier.padding(horizontal = 12.dp))
+            AboutLinkRow(
+                icon = Icons.Outlined.Description,
+                title = "版本更新日志 (CHANGELOG.md)",
+                subtitle = "遵循 Keep a Changelog 1.1.0 + SemVer 2.0.0 规范",
+                onClick = { onOpenUrl(changelogUrl, "CHANGELOG") }
+            )
+            HorizontalDivider(color = GlassBorderSubtle, modifier = Modifier.padding(horizontal = 12.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Outlined.VerifiedUser, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(17.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("隐私与更新安全声明", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                    Text(
+                        text = "应用内更新仅直连 GitHub 官方 HTTPS 域名并自动校验 SHA-256；API Key 与 Cookie 永不离开本机。",
+                        fontSize = 11.sp,
+                        color = InkMuted,
+                        lineHeight = 15.5.sp
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun AboutLinkRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(17.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+            Text(subtitle, fontSize = 11.sp, color = InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(
+            Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = InkMuted.copy(alpha = 0.65f),
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
 @Composable
 private fun SectionHeader(title: String, subtitle: String) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = title,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            color = InkPrimary
-        )
-        Text(
-            text = subtitle,
-            fontSize = 11.sp,
-            color = InkMuted,
-            lineHeight = 16.sp
-        )
+        Text(text = title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+        Text(text = subtitle, fontSize = 11.sp, color = InkMuted, lineHeight = 16.sp)
     }
 }
 
@@ -1159,9 +2338,9 @@ private fun BackgroundKeepAliveCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(CanvasGray)
-            .border(1.dp, BorderGray, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(CeladonCanvas)
+            .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -1170,14 +2349,9 @@ private fun BackgroundKeepAliveCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "后台持续采集保活",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = InkPrimary
-            )
-            val badgeBg = if (isIgnoringBatteryOptimizations) AccentGreenSoft else AccentAmberSoft
-            val badgeFg = if (isIgnoringBatteryOptimizations) AccentGreen else AccentAmber
+            Text("后台持续采集保活", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+            val badgeBg = if (isIgnoringBatteryOptimizations) CeladonSoft else AccentAmberSoft
+            val badgeFg = if (isIgnoringBatteryOptimizations) CeladonPrimary else AccentAmber
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
@@ -1193,22 +2367,19 @@ private fun BackgroundKeepAliveCard(
             }
         }
         Text(
-            text = "已内置前台服务 + CPU 唤醒锁 + 高优 WebView 渲染策略，切微信或锁屏不中断小红书/点评采集。国产系统（小米/华为/OPPO/vivo）建议加入电池白名单防系统误杀。",
+            text = "已内置前台服务 + CPU 唤醒锁，切微信或锁屏不中断端侧采集。建议加入系统电池白名单防误杀。",
             fontSize = 11.sp,
             color = InkMuted,
             lineHeight = 16.sp
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (isIgnoringBatteryOptimizations) PureWhite else BrandCharcoal)
+                    .background(if (isIgnoringBatteryOptimizations) PureWhite else CeladonPrimary)
                     .border(
                         1.dp,
-                        if (isIgnoringBatteryOptimizations) BorderGray else BrandCharcoal,
+                        if (isIgnoringBatteryOptimizations) GlassBorder else CeladonPrimary,
                         RoundedCornerShape(999.dp)
                     )
                     .clickable(onClick = onRequestExemption)
@@ -1238,9 +2409,9 @@ private fun FirstClassPlatformCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(CanvasGray)
-            .border(1.dp, BorderGray, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(CeladonCanvas)
+            .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -1259,45 +2430,54 @@ private fun FirstClassPlatformCard(
                 onCheckedChange = onCheckedChange,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = PureWhite,
-                    checkedTrackColor = BrandCharcoal
+                    checkedTrackColor = CeladonPrimary
                 )
             )
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val badgeBg = if (loginState.hasSessionCookies) AccentGreenSoft else AccentAmberSoft
-            val badgeFg = if (loginState.hasSessionCookies) AccentGreen else AccentAmber
+            val badgeBg = if (loginState.hasSessionCookies) CeladonSoft else AccentAmberSoft
+            val badgeFg = if (loginState.hasSessionCookies) CeladonPrimary else AccentAmber
             Box(
                 modifier = Modifier
+                    .weight(1f)
                     .clip(RoundedCornerShape(999.dp))
                     .background(badgeBg)
-                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                    .padding(horizontal = 9.dp, vertical = 5.dp)
             ) {
                 Text(
                     text = loginState.statusLabel,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = badgeFg
+                    color = badgeFg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(PureWhite)
-                    .border(1.dp, BorderGray, RoundedCornerShape(999.dp))
+                    .background(if (loginState.hasSessionCookies) PureWhite else CeladonPrimary)
+                    .border(
+                        1.dp,
+                        if (loginState.hasSessionCookies) GlassBorder else CeladonPrimary,
+                        RoundedCornerShape(999.dp)
+                    )
                     .clickable(onClick = onOpenAuth)
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Text(
-                    text = if (loginState.hasSessionCookies) "打开预登录 / 续期" else "一键打开预登录抽屉",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = InkPrimary
+                    text = if (loginState.hasSessionCookies) "重新扫码" else "扫码登录",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (loginState.hasSessionCookies) InkPrimary else PureWhite,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -1335,7 +2515,7 @@ private fun SecretKeyField(
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp)
+            shape = RoundedCornerShape(13.dp)
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1346,7 +2526,7 @@ private fun SecretKeyField(
                 text = if (hasSavedKey) "已加密存储：$savedMasked" else "仅存本机加密区，绝不进配置文件或日志",
                 fontSize = 10.5.sp,
                 fontFamily = if (hasSavedKey) FontFamily.Monospace else FontFamily.Default,
-                color = if (hasSavedKey) AccentGreen else InkMuted
+                color = if (hasSavedKey) CeladonPrimary else InkMuted
             )
             if (hasSavedKey) {
                 Row(
@@ -1357,12 +2537,7 @@ private fun SecretKeyField(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = "清除密钥",
-                        tint = AccentRed,
-                        modifier = Modifier.size(13.dp)
-                    )
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "清除密钥", tint = AccentRed, modifier = Modifier.size(13.dp))
                     Text("清除", fontSize = 10.5.sp, color = AccentRed)
                 }
             }
@@ -1380,10 +2555,10 @@ private fun ToggleSettingRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(CanvasGray)
-            .border(1.dp, BorderGray, RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .clip(RoundedCornerShape(14.dp))
+            .background(CeladonCanvas)
+            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1396,7 +2571,7 @@ private fun ToggleSettingRow(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = PureWhite,
-                checkedTrackColor = BrandCharcoal
+                checkedTrackColor = CeladonPrimary
             )
         )
     }

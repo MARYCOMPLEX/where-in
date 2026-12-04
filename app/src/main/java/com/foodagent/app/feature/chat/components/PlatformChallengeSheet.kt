@@ -1,63 +1,78 @@
 package com.foodagent.app.feature.chat.components
 
-import android.view.ViewGroup
-import android.widget.FrameLayout
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.foodagent.app.core.edge.ActiveWebViewChallenge
-import com.foodagent.app.core.edge.IsolatedWebViewEngine
+import com.foodagent.app.core.edge.PlatformQrLoginController
 import com.foodagent.app.ui.theme.AccentAmber
 import com.foodagent.app.ui.theme.AccentAmberSoft
 import com.foodagent.app.ui.theme.AccentBlue
 import com.foodagent.app.ui.theme.AccentBlueSoft
-import com.foodagent.app.ui.theme.AccentGreen
-import com.foodagent.app.ui.theme.AccentGreenSoft
 import com.foodagent.app.ui.theme.AccentRed
-import com.foodagent.app.ui.theme.BorderGray
-import com.foodagent.app.ui.theme.BrandCharcoal
-import com.foodagent.app.ui.theme.CanvasGray
+import com.foodagent.app.ui.theme.CeladonCanvas
+import com.foodagent.app.ui.theme.CeladonDeepInk
+import com.foodagent.app.ui.theme.CeladonPrimary
+import com.foodagent.app.ui.theme.CeladonSoft
+import com.foodagent.app.ui.theme.GlassBorder
 import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
+import com.foodagent.app.ui.theme.LiquidGlassConfirmDialog
 import com.foodagent.app.ui.theme.PureWhite
 
 /**
- * Foreground promotion drawer for M2 interactive platform verification (frozen v2.3 §2.5).
+ * Celadon Liquid Glass On-Demand Verification Gate for mid-research platform challenges.
  *
- * Hosts the EXACT SAME live `WebView` instance from `IsolatedWebViewEngine` without reloading or
- * losing session cookies. Displays live bridge-isolation state (`验证域隔离中` vs `主域白名单 MainFrame`)
- * and lets the user continue in-place, retry, or explicitly cancel (`USER_CANCELLED`, degrading cleanly
- * without bypassing verification).
+ * Instead of forcing a cramped raw WebView directly onto screen, presents a clean verification
+ * card with the exact Challenge URL and a prominent 「打开验证窗口去验证」 CTA. Clicking it
+ * pops up `InteractiveVerificationWebViewDialog` hosting the EXACT SAME live maintained `WebView`
+ * instance so cookies, fingerprint, and verification tokens persist cleanly into background crawling.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,204 +80,286 @@ fun PlatformChallengeSheet(
     challenge: ActiveWebViewChallenge,
     onContinue: () -> Unit,
     onRetry: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onSwitchToQrLogin: ((platform: String) -> Unit)? = null
 ) {
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showVerificationWebView by remember(challenge.callId) { mutableStateOf(false) }
+    var showCancelConfirm by remember { mutableStateOf(false) }
 
-    DisposableEffect(challenge.webView) {
-        onDispose {
-            IsolatedWebViewEngine.detachFromParent(challenge.webView)
+    val isLoginPrompt = remember(challenge.reason, challenge.currentUrl) {
+        PlatformQrLoginController.isLoginChallenge(challenge.reason, challenge.currentUrl)
+    }
+
+    val handleRequestCancel = {
+        if (challenge.isPreviewDemo) {
+            onCancel()
+        } else {
+            showCancelConfirm = true
         }
     }
 
+    // Stage 2: Spacious on-demand interactive WebView modal (opened ONLY when user clicks 「去验证」)
+    if (showVerificationWebView) {
+        InteractiveVerificationWebViewDialog(
+            platformLabel = challenge.platformLabel,
+            subtitle = "同实例保活验证窗口，完成后自动持久化新状态并续跑",
+            reason = challenge.reason,
+            currentUrl = challenge.currentUrl,
+            bridgeIsolated = challenge.bridgeIsolated,
+            webView = challenge.webView,
+            primaryActionText = if (challenge.isPreviewDemo) "完成并保存状态" else "已完成验证，保存并续跑",
+            cancelActionText = "收起窗口",
+            onPrimaryAction = {
+                showVerificationWebView = false
+                onContinue()
+            },
+            onReload = onRetry,
+            onDismiss = { showVerificationWebView = false }
+        )
+        return
+    }
+
+    // Stage 1: Clean Card-First Verification Gate with Challenge URL + On-Demand WebView Trigger
     ModalBottomSheet(
-        onDismissRequest = onCancel,
+        onDismissRequest = handleRequestCancel,
         sheetState = sheetState,
-        containerColor = PureWhite,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        containerColor = PureWhite.copy(alpha = 0.98f),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .width(38.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(GlassBorder)
+            )
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header + Platform & Security Isolation Badges
+            // Header badges
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(CeladonDeepInk)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(BrandCharcoal)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "${challenge.platformLabel} · 安全验证",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PureWhite
-                        )
-                    }
+                    Text(
+                        text = "${challenge.platformLabel} · 需要手动验证",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PureWhite
+                    )
+                }
 
-                    val (badgeBg, badgeFg, badgeLabel) = if (challenge.bridgeIsolated) {
-                        Triple(AccentAmberSoft, AccentAmber, "验证域隔离 · 桥接已隔离")
-                    } else {
-                        Triple(AccentGreenSoft, AccentGreen, "主域白名单 · 仅 MainFrame")
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(badgeBg)
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = badgeLabel,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = badgeFg
-                        )
-                    }
+                val (badgeBg, badgeFg, badgeLabel) = if (challenge.bridgeIsolated) {
+                    Triple(AccentAmberSoft, AccentAmber, "验证域隔离 · 后台维护中")
+                } else {
+                    Triple(CeladonSoft, CeladonPrimary, "后台 WebView 已挂起等待")
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(badgeBg)
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = badgeLabel,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = badgeFg
+                    )
                 }
             }
 
             Text(
                 text = challenge.reason,
-                fontSize = 12.5.sp,
+                fontSize = 14.sp,
                 color = InkPrimary,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Bold,
+                lineHeight = 20.sp
             )
 
-            // Current URL Strip + Local Cookie Privacy Guarantee
-            Row(
+            Text(
+                text = "当前采集任务已在后台暂停并保持原会话现场。点击下方按钮将弹出大尺寸验证窗口完成滑块/登录，验证成功后自动保存新 Cookie 状态并继续检索。",
+                fontSize = 12.sp,
+                color = InkSecondary,
+                lineHeight = 17.5.sp
+            )
+
+            // Challenge URL Card + Copy
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(CanvasGray)
-                    .border(1.dp, BorderGray, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(CeladonCanvas)
+                    .border(1.dp, GlassBorder, RoundedCornerShape(15.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = challenge.currentUrl.ifBlank { "正在加载验证页面…" },
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = InkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(AccentBlueSoft)
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("零 Cookie 上传", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = AccentBlue)
+                    Text(
+                        text = "平台验证链接（Challenge URL）",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = InkPrimary
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(AccentBlueSoft)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text("零 Cookie 上传", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = AccentBlue)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = challenge.currentUrl.ifBlank { "等待加载验证链接…" },
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = InkSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (challenge.currentUrl.startsWith("https://")) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(PureWhite)
+                                .border(1.dp, GlassBorder, RoundedCornerShape(9.dp))
+                                .clickable {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("验证链接", challenge.currentUrl))
+                                    Toast.makeText(context, "已复制验证链接", Toast.LENGTH_SHORT).show()
+                                }
+                                .padding(horizontal = 9.dp, vertical = 6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(Icons.Outlined.ContentCopy, null, tint = CeladonPrimary, modifier = Modifier.size(13.dp))
+                                Text("复制", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
+                            }
+                        }
+                    }
                 }
             }
 
-            // Live Re-parented Same-Instance WebView
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(410.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(1.dp, BorderGray, RoundedCornerShape(16.dp))
-                    .background(PureWhite)
+            // Primary On-Demand WebView Trigger
+            FilledTonalButton(
+                onClick = { showVerificationWebView = true },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = CeladonPrimary,
+                    contentColor = PureWhite
+                )
             ) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        FrameLayout(ctx).apply {
-                            IsolatedWebViewEngine.detachFromParent(challenge.webView)
-                            addView(
-                                challenge.webView,
-                                FrameLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                            )
-                        }
-                    },
-                    update = { container ->
-                        if (challenge.webView.parent !== container) {
-                            IsolatedWebViewEngine.detachFromParent(challenge.webView)
-                            container.removeAllViews()
-                            container.addView(
-                                challenge.webView,
-                                FrameLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                            )
-                        }
-                    }
+                Icon(Icons.Outlined.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = "打开验证窗口去验证",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
 
-            // Action Strip: Continue in-place / Retry / Cancel (never silently falls back!)
+            // If this is a login challenge, also offer direct QR code login popup!
+            if (isLoginPrompt && onSwitchToQrLogin != null) {
+                OutlinedButton(
+                    onClick = { onSwitchToQrLogin(challenge.platform) },
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Outlined.QrCode2, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "弹窗二维码扫码登录（推荐）",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CeladonPrimary
+                    )
+                }
+            }
+
+            // Secondary Action Strip
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedButton(
-                    onClick = onCancel,
-                    shape = RoundedCornerShape(12.dp),
+                    onClick = handleRequestCancel,
+                    shape = RoundedCornerShape(13.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     Text(
-                        text = if (challenge.isPreviewDemo) "关闭" else "取消采集",
+                        text = if (challenge.isPreviewDemo) "关闭" else "跳过该平台",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = AccentRed
                     )
                 }
                 OutlinedButton(
-                    onClick = onRetry,
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    Text("刷新重试", fontSize = 12.5.sp, color = InkPrimary)
-                }
-                FilledTonalButton(
                     onClick = onContinue,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = BrandCharcoal,
-                        contentColor = PureWhite
-                    ),
+                    shape = RoundedCornerShape(13.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     Text(
-                        text = if (challenge.isPreviewDemo) "完成并收起" else "已完成验证，原地续跑",
+                        text = "我已完成验证，原地续跑",
                         fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold,
+                        color = InkPrimary
                     )
                 }
             }
 
             Text(
-                text = if (challenge.isPreviewDemo) {
-                    "提示：业务桥接仅在主域顶层 MainFrame 生效，同源子 iframe 与跨域验证页消息均被强制拒绝。"
-                } else {
-                    "提示：点击「取消采集」将立即中止当前平台采集，并基于已有信息继续生成建议（绝不绕过安全验证）。"
-                },
+                text = "提示：点击「跳过该平台」将立即中止当前平台采集，并基于其他已核验数据源继续生成建议（绝不绕过安全验证）。",
                 fontSize = 11.sp,
-                color = InkMuted
+                color = InkMuted,
+                lineHeight = 15.5.sp
             )
 
             Spacer(Modifier.height(6.dp))
         }
+    }
+
+    if (showCancelConfirm) {
+        LiquidGlassConfirmDialog(
+            title = "中止${challenge.platformLabel}安全验证？",
+            message = "取消后将立即跳过该平台本轮采集，Agent 会基于其他已核验数据源继续完成建议，绝不绕过验证。",
+            confirmText = "确认跳过",
+            cancelText = "继续验证",
+            isDestructive = true,
+            icon = Icons.Outlined.WarningAmber,
+            onConfirm = onCancel,
+            onDismiss = { showCancelConfirm = false }
+        )
     }
 }

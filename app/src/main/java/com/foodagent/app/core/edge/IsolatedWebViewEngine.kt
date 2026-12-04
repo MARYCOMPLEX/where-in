@@ -194,13 +194,36 @@ class IsolatedWebViewEngine(
     /**
      * Checks whether the platform has an authentic logged-in session cookie in the local WebView
      * sandbox (e.g. XHS `web_session`, Dianping `dper`), ignoring anonymous visitor tracking cookies
-     * such as `a1` or `_lxsdk`. Never returns or logs raw cookie values.
+     * (`a1`, `_lxsdk`) as well as XHS anonymous guest `web_session` cookies recorded on `/login`.
+     * Never returns or logs raw cookie values.
      */
     fun hasLoginCookies(platform: String): Boolean {
         val norm = platform.lowercase()
+        val hasRaw = hasRawAuthCookies(norm)
+        if (!hasRaw) return false
+        if (norm.startsWith("xhs")) {
+            val fp = authCookieFingerprint(norm)
+            if (fp.isNotEmpty()) {
+                val prefs = authMetaPrefs()
+                val guestFp = prefs.getString(KEY_XHS_GUEST_FP, null)
+                val verifiedFp = prefs.getString(KEY_XHS_VERIFIED_FP, null)
+                if (fp == guestFp && fp != verifiedFp) {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    /**
+     * Checks raw auth cookie presence without guest-fingerprint filtering (used internally by
+     * `PlatformQrLoginController` together with verified logged-in DOM checks).
+     */
+    fun hasRawAuthCookies(platform: String): Boolean {
+        val norm = platform.lowercase()
         val origins = when (norm) {
-            "xhs", "xhs_pc" -> listOf("https://www.xiaohongshu.com")
-            "dianping" -> listOf("https://m.dianping.com", "https://www.dianping.com")
+            "xhs", "xhs_pc", "xhs_qr" -> listOf("https://www.xiaohongshu.com")
+            "dianping", "dianping_qr" -> listOf("https://www.dianping.com", "https://m.dianping.com", "https://account.dianping.com")
             else -> return false
         }
         return runCatching {
@@ -210,6 +233,107 @@ class IsolatedWebViewEngine(
                 hasAuthCookieInHeader(norm, rawHeader)
             }
         }.getOrDefault(false)
+    }
+
+    fun markXhsCurrentCookieAsGuest() {
+        val fp = authCookieFingerprint("xhs")
+        if (fp.isEmpty()) return
+        val prefs = authMetaPrefs()
+        if (prefs.getString(KEY_XHS_VERIFIED_FP, null) != fp) {
+            prefs.edit().putString(KEY_XHS_GUEST_FP, fp).apply()
+        }
+    }
+
+    fun markXhsCurrentCookieAsVerified() {
+        val fp = authCookieFingerprint("xhs")
+        if (fp.isEmpty()) return
+        authMetaPrefs().edit()
+            .putString(KEY_XHS_VERIFIED_FP, fp)
+            .remove(KEY_XHS_GUEST_FP)
+            .apply()
+    }
+
+    private fun authMetaPrefs() =
+        appContext.getSharedPreferences(AUTH_META_PREFS, Context.MODE_PRIVATE)
+
+    /**
+     * Returns an opaque SHA-256 fingerprint of the current auth cookie values for `platform`
+     * (NEVER returns raw cookie strings) so QR login polling can detect a fresh post-scan session
+     * even when a platform pre-populates an anonymous guest session cookie.
+     */
+    fun authCookieFingerprint(platform: String): String {
+        val norm = platform.lowercase()
+        val origins = when (norm) {
+            "xhs", "xhs_pc", "xhs_qr" -> listOf("https://www.xiaohongshu.com")
+            "dianping", "dianping_qr" -> listOf("https://www.dianping.com", "https://m.dianping.com", "https://account.dianping.com")
+            else -> return ""
+        }
+        return runCatching {
+            val cm = CookieManager.getInstance()
+            val combined = origins.joinToString("|") { origin ->
+                extractAuthCookieTokensForHash(norm, cm.getCookie(origin))
+            }
+            if (combined.replace("|", "").isEmpty()) {
+                ""
+            } else {
+                val md = java.security.MessageDigest.getInstance("SHA-256")
+                md.digest(combined.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+            }
+        }.getOrDefault("")
+    }
+
+    /**
+     * Persists all in-memory WebView cookies to disk immediately so authenticated or verified
+     * sessions survive app restarts and are shared across all same-process WebViews.
+     */
+    fun flushCookies() {
+        runCatching { CookieManager.getInstance().flush() }
+    }
+
+    /**
+     * Returns whether an active crawl extraction is currently occupying `platform`'s WebView.
+     */
+    fun isExtractionBusy(platform: String): Boolean {
+        val norm = if (platform.lowercase().startsWith("xhs")) "xhs" else "dianping"
+        return activeCallIdByPlatform.containsKey(norm)
+    }
+
+    /**
+     * Returns a persistent desktop-class (`1280x900`, Desktop Chrome UA) background-maintained
+     * WebView for QR login & on-demand verification:
+     * - For Xiaohongshu (`xhs`), reuses the exact same `xhs` WebView so cookies, localStorage,
+     *   and browser fingerprint stay unified across login and extraction.
+     * - For Dianping (`dianping`), maintains a dedicated desktop `dianping_qr` WebView so
+     *   `account.dianping.com/pclogin` is NEVER detected as a mobile page while `.dianping.com`
+     *   cookies flush directly into shared `CookieManager` for all crawlers.
+     */
+    suspend fun acquireDesktopQrWebView(platform: String): WebView {
+        val key = desktopQrPoolKey(platform)
+        val guard = guardFor(if (platform.lowercase().startsWith("xhs")) "xhs" else "dianping")
+        return withContext(Dispatchers.Main) {
+            getOrCreateWebViewOnMain(key, guard).also { wv ->
+                wv.keepActiveInBackground()
+                if (wv.parent == null) {
+                    ensureOffscreenViewport(wv, key)
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns a QR/verification WebView cleanly back to offscreen `1280x900` desktop background
+     * maintenance while flushing its updated cookies to disk (never destroys the WebView).
+     */
+    fun parkWebViewInBackground(webView: WebView, platform: String) {
+        val key = desktopQrPoolKey(platform)
+        flushCookies()
+        runOnMainThread {
+            runCatching {
+                detachFromParent(webView)
+                ensureOffscreenViewport(webView, key)
+                (webView as? BackgroundCapableWebView)?.keepActiveInBackground()
+            }
+        }
     }
 
     fun guardFor(platform: String): WebMessageOriginGuard {
@@ -825,19 +949,22 @@ class IsolatedWebViewEngine(
             return existing
         }
 
-        val isDesktopPlatform = platform.startsWith("xhs")
+        val isDesktopPlatform = isDesktopPoolKey(platform)
         val wv = BackgroundCapableWebView(appContext).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
+            settings.setSupportZoom(true)
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
             settings.mediaPlaybackRequiresUserGesture = true
             settings.userAgentString = if (isDesktopPlatform) {
-                // Desktop Chrome UA ensures xiaohongshu.com renders full Web Search & Login SPA
-                // instead of redirecting mobile `; wv` WebView to the "Open in App" splash screen.
-                XHS_DESKTOP_USER_AGENT
+                // Desktop Chrome UA ensures xiaohongshu.com and account.dianping.com/pclogin render
+                // full PC QR-login SPAs instead of mobile H5 / "Open in App" screens.
+                DESKTOP_CHROME_USER_AGENT
             } else {
-                // Clean Mobile Chrome UA (without `; wv`) avoids embedded-webview H5 blocks on Dianping.
+                // Clean Mobile Chrome UA (without `; wv`) avoids embedded-webview H5 blocks on Dianping H5.
                 DIANPING_MOBILE_USER_AGENT
             }
             settings.allowFileAccess = false
@@ -898,15 +1025,21 @@ class IsolatedWebViewEngine(
 
     private fun ensureOffscreenViewport(webView: WebView, platform: String = "") {
         runCatching {
-            val viewportWidth = if (platform.lowercase().startsWith("xhs")) {
+            val isDesktop = isDesktopPoolKey(platform)
+            val viewportWidth = if (isDesktop) {
                 OFFSCREEN_DESKTOP_VIEWPORT_WIDTH
             } else {
                 OFFSCREEN_VIEWPORT_WIDTH
             }
+            val viewportHeight = if (isDesktop) {
+                OFFSCREEN_DESKTOP_VIEWPORT_HEIGHT
+            } else {
+                OFFSCREEN_VIEWPORT_HEIGHT
+            }
             val widthSpec = View.MeasureSpec.makeMeasureSpec(viewportWidth, View.MeasureSpec.EXACTLY)
-            val heightSpec = View.MeasureSpec.makeMeasureSpec(OFFSCREEN_VIEWPORT_HEIGHT, View.MeasureSpec.EXACTLY)
+            val heightSpec = View.MeasureSpec.makeMeasureSpec(viewportHeight, View.MeasureSpec.EXACTLY)
             webView.measure(widthSpec, heightSpec)
-            webView.layout(0, 0, viewportWidth, OFFSCREEN_VIEWPORT_HEIGHT)
+            webView.layout(0, 0, viewportWidth, viewportHeight)
         }
     }
 
@@ -940,15 +1073,18 @@ class IsolatedWebViewEngine(
 
     companion object {
         private const val TAG = "WhereInWebView"
+        private const val AUTH_META_PREFS = "wherein_platform_auth_meta"
+        private const val KEY_XHS_GUEST_FP = "xhs_guest_fp"
+        private const val KEY_XHS_VERIFIED_FP = "xhs_verified_fp"
         const val BRIDGE_NAME = "FoodAgentEdgeBridge"
         const val FINAL_PROBE_FLAG = "__FA_FINAL_PROBE"
         const val DEFAULT_EXEC_TIMEOUT_MS = 35_000L
         const val DEFAULT_HUMAN_WAIT_TIMEOUT_MS = 120_000L
 
-        private const val XHS_DESKTOP_USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        const val DESKTOP_CHROME_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         private const val DIANPING_MOBILE_USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
         private const val INITIAL_POLL_DELAY_MS = 700L
         private const val POLL_INTERVAL_MS = 500L
@@ -962,10 +1098,20 @@ class IsolatedWebViewEngine(
 
         private const val OFFSCREEN_VIEWPORT_WIDTH = 1080
         private const val OFFSCREEN_DESKTOP_VIEWPORT_WIDTH = 1280
+        private const val OFFSCREEN_DESKTOP_VIEWPORT_HEIGHT = 960
         private const val OFFSCREEN_VIEWPORT_HEIGHT = 1920
 
         private val XHS_AUTH_COOKIE_KEYS = setOf("web_session", "id_token", "customer-sso-sid")
         private val DIANPING_AUTH_COOKIE_KEYS = setOf("dper", "token")
+
+        fun desktopQrPoolKey(platform: String): String {
+            return if (platform.lowercase().startsWith("xhs")) "xhs_qr" else "dianping_qr"
+        }
+
+        fun isDesktopPoolKey(key: String): Boolean {
+            val low = key.lowercase()
+            return low.startsWith("xhs") || low.endsWith("_qr")
+        }
 
         fun wrapProbeInvocation(extractScriptJs: String, isFinalProbe: Boolean): String {
             return "window.$FINAL_PROBE_FLAG=$isFinalProbe;\n$extractScriptJs"
@@ -990,8 +1136,8 @@ class IsolatedWebViewEngine(
         fun hasAuthCookieInHeader(platform: String, cookieHeader: String?): Boolean {
             if (cookieHeader.isNullOrBlank()) return false
             val expectedKeys = when (platform.lowercase()) {
-                "xhs", "xhs_pc" -> XHS_AUTH_COOKIE_KEYS
-                "dianping" -> DIANPING_AUTH_COOKIE_KEYS
+                "xhs", "xhs_pc", "xhs_qr" -> XHS_AUTH_COOKIE_KEYS
+                "dianping", "dianping_qr" -> DIANPING_AUTH_COOKIE_KEYS
                 else -> return false
             }
             return cookieHeader.split(';').any { pair ->
@@ -1001,6 +1147,29 @@ class IsolatedWebViewEngine(
                 val value = pair.substring(eq + 1).trim()
                 key in expectedKeys && value.isNotEmpty() && !value.equals("deleted", ignoreCase = true)
             }
+        }
+
+        internal fun extractAuthCookieTokensForHash(platform: String, cookieHeader: String?): String {
+            if (cookieHeader.isNullOrBlank()) return ""
+            val expectedKeys = when (platform.lowercase()) {
+                "xhs", "xhs_pc", "xhs_qr" -> XHS_AUTH_COOKIE_KEYS
+                "dianping", "dianping_qr" -> DIANPING_AUTH_COOKIE_KEYS
+                else -> return ""
+            }
+            return cookieHeader.split(';')
+                .mapNotNull { pair ->
+                    val eq = pair.indexOf('=')
+                    if (eq <= 0) return@mapNotNull null
+                    val key = pair.substring(0, eq).trim().lowercase()
+                    val value = pair.substring(eq + 1).trim()
+                    if (key in expectedKeys && value.isNotEmpty() && !value.equals("deleted", ignoreCase = true)) {
+                        "$key=$value"
+                    } else {
+                        null
+                    }
+                }
+                .sorted()
+                .joinToString(";")
         }
 
         fun detachFromParent(webView: WebView) {

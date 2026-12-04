@@ -94,6 +94,43 @@ object ExternalAppLauncher {
         launchWithFallback(context, primaryUri, fallbackUri, "携程酒店")
     }
 
+    fun openPlatformAppForScan(context: Context, platform: String) {
+        val isXhs = platform.lowercase().startsWith("xhs")
+        val packageName = if (isXhs) "com.xingin.xhs" else "com.dianping.v1"
+        val label = if (isXhs) "小红书" else "大众点评"
+        val schemeUri = if (isXhs) Uri.parse("xhsdiscover://home") else Uri.parse("dianping://home")
+
+        runCatching {
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+            if (launchIntent != null) {
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(launchIntent)
+                return
+            }
+        }
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, schemeUri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }.onFailure {
+            Toast.makeText(context, "本机未检测到 $label App，可用另一台设备扫描屏幕上方的二维码", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun openWebUrl(context: Context, url: String, label: String = "浏览器") {
+        val clean = url.trim()
+        if (!clean.startsWith("https://")) return
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(clean)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }.onFailure {
+            Toast.makeText(context, "无法打开 $label", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun launchWithFallback(
         context: Context,
         primaryUri: Uri,

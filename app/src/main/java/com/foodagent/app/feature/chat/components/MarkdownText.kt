@@ -1,16 +1,25 @@
 package com.foodagent.app.feature.chat.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -19,118 +28,227 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.foodagent.app.ui.theme.CeladonCanvas
+import com.foodagent.app.ui.theme.CeladonPrimary
+import com.foodagent.app.ui.theme.CeladonSoft
+import com.foodagent.app.ui.theme.GlassBorder
+import com.foodagent.app.ui.theme.GlassBorderSubtle
+import com.foodagent.app.ui.theme.GlassMuted
 import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
-import com.foodagent.app.ui.theme.SurfaceGray100
+import com.foodagent.app.ui.theme.InkSecondary
+import com.foodagent.app.ui.theme.PureWhite
+
+private sealed interface MdBlock {
+    data class Heading(val level: Int, val text: String) : MdBlock
+    data class Bullet(val text: String) : MdBlock
+    data class Numbered(val prefix: String, val text: String) : MdBlock
+    data class Paragraph(val text: String) : MdBlock
+    data class Table(val headers: List<String>, val rows: List<List<String>>) : MdBlock
+}
 
 /**
- * Clean native Compose Markdown renderer for Agent reports (headers, bold, inline code, bullets).
+ * Native Compose Markdown renderer for Agent reports with Celadon Liquid Glass styling:
+ * supports headings, bold, inline code, bullet/numbered lists, and horizontally scrollable tables.
  */
 @Composable
 fun MarkdownText(
     markdown: String,
     modifier: Modifier = Modifier
 ) {
-    val lines = remember(markdown) {
-        markdown.replace("\r\n", "\n").split("\n")
-    }
+    val blocks = remember(markdown) { parseMarkdownBlocks(markdown) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        lines.forEach { rawLine ->
-            val trimmed = rawLine.trim()
-            if (trimmed.isEmpty() || trimmed == "---") {
-                return@forEach
-            }
-            when {
-                trimmed.startsWith("### ") -> {
+        blocks.forEach { block ->
+            when (block) {
+                is MdBlock.Heading -> {
+                    val (fontSize, topPad) = when (block.level) {
+                        1 -> 16.5.sp to 6.dp
+                        2 -> 15.5.sp to 5.dp
+                        else -> 14.5.sp to 4.dp
+                    }
                     Text(
-                        text = parseInlineMarkdown(trimmed.removePrefix("### ").trim()),
-                        fontSize = 15.sp,
+                        text = parseInlineMarkdown(block.text),
+                        fontSize = fontSize,
                         fontWeight = FontWeight.Bold,
                         color = InkPrimary,
                         lineHeight = 22.sp,
-                        modifier = Modifier.padding(top = 4.dp)
+                        modifier = Modifier.padding(top = topPad)
                     )
                 }
 
-                trimmed.startsWith("## ") -> {
-                    Text(
-                        text = parseInlineMarkdown(trimmed.removePrefix("## ").trim()),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = InkPrimary,
-                        lineHeight = 23.sp,
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
-                }
-
-                trimmed.startsWith("# ") -> {
-                    Text(
-                        text = parseInlineMarkdown(trimmed.removePrefix("# ").trim()),
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = InkPrimary,
-                        lineHeight = 24.sp,
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
-                }
-
-                trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ") -> {
-                    val body = trimmed.drop(2).trim()
+                is MdBlock.Bullet -> {
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "•",
-                            fontSize = 14.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = InkMuted
+                            color = CeladonPrimary
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(7.dp))
                         Text(
-                            text = parseInlineMarkdown(body),
-                            fontSize = 14.sp,
+                            text = parseInlineMarkdown(block.text),
+                            fontSize = 13.5.sp,
                             color = InkPrimary,
-                            lineHeight = 21.sp,
+                            lineHeight = 20.5.sp,
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
 
-                Regex("^\\d+\\.\\s+.*").matches(trimmed) -> {
-                    val dotIdx = trimmed.indexOf('.')
-                    val numPrefix = trimmed.substring(0, dotIdx + 1)
-                    val body = trimmed.substring(dotIdx + 1).trim()
+                is MdBlock.Numbered -> {
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = numPrefix,
-                            fontSize = 14.sp,
+                            text = block.prefix,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = InkPrimary
+                            color = CeladonPrimary
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = parseInlineMarkdown(body),
-                            fontSize = 14.sp,
+                            text = parseInlineMarkdown(block.text),
+                            fontSize = 13.5.sp,
                             color = InkPrimary,
-                            lineHeight = 21.sp,
+                            lineHeight = 20.5.sp,
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
 
-                else -> {
+                is MdBlock.Paragraph -> {
                     Text(
-                        text = parseInlineMarkdown(trimmed),
-                        fontSize = 14.sp,
+                        text = parseInlineMarkdown(block.text),
+                        fontSize = 13.5.sp,
                         color = InkPrimary,
-                        lineHeight = 21.sp
+                        lineHeight = 20.5.sp
                     )
+                }
+
+                is MdBlock.Table -> {
+                    MarkdownGlassTable(headers = block.headers, rows = block.rows)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun MarkdownGlassTable(
+    headers: List<String>,
+    rows: List<List<String>>
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(PureWhite)
+            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+            .horizontalScroll(rememberScrollState())
+    ) {
+        Column {
+            // Table Header Row
+            Row(
+                modifier = Modifier
+                    .background(CeladonSoft.copy(alpha = 0.65f))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                headers.forEachIndexed { idx, col ->
+                    Text(
+                        text = parseInlineMarkdown(col),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = InkPrimary,
+                        modifier = Modifier.widthIn(min = if (idx == 0) 96.dp else 72.dp, max = 180.dp)
+                    )
+                }
+            }
+            HorizontalDivider(color = GlassBorder)
+            rows.forEachIndexed { rIdx, row ->
+                Row(
+                    modifier = Modifier
+                        .background(if (rIdx % 2 == 1) CeladonCanvas.copy(alpha = 0.55f) else PureWhite)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    headers.indices.forEach { cIdx ->
+                        val cellText = row.getOrNull(cIdx).orEmpty()
+                        Text(
+                            text = parseInlineMarkdown(cellText),
+                            fontSize = 12.sp,
+                            color = if (cIdx == 0) InkPrimary else InkSecondary,
+                            fontWeight = if (cIdx == 0) FontWeight.SemiBold else FontWeight.Normal,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.widthIn(min = if (cIdx == 0) 96.dp else 72.dp, max = 180.dp)
+                        )
+                    }
+                }
+                if (rIdx < rows.lastIndex) {
+                    HorizontalDivider(color = GlassBorderSubtle)
+                }
+            }
+        }
+    }
+}
+
+private fun parseMarkdownBlocks(markdown: String): List<MdBlock> {
+    val lines = markdown.replace("\r\n", "\n").split("\n")
+    val out = mutableListOf<MdBlock>()
+    var i = 0
+    while (i < lines.size) {
+        val trimmed = lines[i].trim()
+        if (trimmed.isEmpty() || trimmed == "---" || trimmed == "***") {
+            i++
+            continue
+        }
+        // Detect GFM Markdown table
+        if (trimmed.startsWith("|") && i + 1 < lines.size && isTableDivider(lines[i + 1].trim())) {
+            val headers = splitTableRow(trimmed)
+            i += 2
+            val rows = mutableListOf<List<String>>()
+            while (i < lines.size && lines[i].trim().startsWith("|")) {
+                val r = splitTableRow(lines[i].trim())
+                if (r.isNotEmpty()) rows.add(r)
+                i++
+            }
+            if (headers.isNotEmpty()) {
+                out.add(MdBlock.Table(headers, rows))
+            }
+            continue
+        }
+
+        when {
+            trimmed.startsWith("### ") -> out.add(MdBlock.Heading(3, trimmed.removePrefix("### ").trim()))
+            trimmed.startsWith("## ") -> out.add(MdBlock.Heading(2, trimmed.removePrefix("## ").trim()))
+            trimmed.startsWith("# ") -> out.add(MdBlock.Heading(1, trimmed.removePrefix("# ").trim()))
+            trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ") ->
+                out.add(MdBlock.Bullet(trimmed.drop(2).trim()))
+            Regex("^\\d+\\.\\s+.*").matches(trimmed) -> {
+                val dotIdx = trimmed.indexOf('.')
+                out.add(MdBlock.Numbered(trimmed.substring(0, dotIdx + 1), trimmed.substring(dotIdx + 1).trim()))
+            }
+            else -> out.add(MdBlock.Paragraph(trimmed))
+        }
+        i++
+    }
+    return out
+}
+
+private fun isTableDivider(line: String): Boolean {
+    if (!line.startsWith("|")) return false
+    val stripped = line.replace("|", "").replace(":", "").replace("-", "").replace(" ", "")
+    return stripped.isEmpty() && line.contains("-")
+}
+
+private fun splitTableRow(line: String): List<String> {
+    return line.trim()
+        .removePrefix("|")
+        .removeSuffix("|")
+        .split("|")
+        .map { it.trim() }
 }
 
 private fun parseInlineMarkdown(text: String): AnnotatedString {
@@ -158,8 +276,8 @@ private fun parseInlineMarkdown(text: String): AnnotatedString {
                         withStyle(
                             SpanStyle(
                                 fontFamily = FontFamily.Monospace,
-                                background = SurfaceGray100,
-                                fontSize = 13.sp,
+                                background = GlassMuted,
+                                fontSize = 12.5.sp,
                                 color = InkPrimary
                             )
                         ) {

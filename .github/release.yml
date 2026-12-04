@@ -1,0 +1,26 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+    authors:
+      - dependabot
+  categories:
+    - title: "✨ 新特性 (Features)"
+      labels:
+        - enhancement
+        - feature
+    - title: "🎨 UI 与交互优化 (UI/UX)"
+      labels:
+        - ui
+        - design
+    - title: "🐛 问题修复 (Bug Fixes)"
+      labels:
+        - bug
+        - fix
+    - title: "🔧 工程与构建 (CI / Maintenance)"
+      labels:
+        - ci
+        - maintenance
+    - title: "📦 其他变更 (Other Changes)"
+      labels:
+        - "*"

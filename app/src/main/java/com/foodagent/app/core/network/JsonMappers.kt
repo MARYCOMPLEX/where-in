@@ -489,7 +489,12 @@ object JsonMappers {
                         rating = mk.optDoubleOrNull("rating"),
                         price = mk.optCleanString("price"),
                         queueStatus = mk.optCleanString("queueStatus", "queue_status"),
-                        badge = mk.optCleanString("badge")
+                        badge = mk.optCleanString("badge"),
+                        turnIndex = mk.optIntOrNull("turnIndex") ?: 1,
+                        turnLabel = mk.optCleanString("turnLabel"),
+                        turnPrompt = mk.optCleanString("turnPrompt"),
+                        turnTimestampMs = mk.optLong("turnTimestampMs", 0L),
+                        tel = mk.optCleanString("tel")
                     )
                 )
             }
@@ -565,6 +570,10 @@ object JsonMappers {
         shop.lat?.let { put("lat", it) }
         shop.lng?.let { put("lng", it) }
         put("pinnedAt", shop.pinnedAt)
+        put("kind", shop.kind)
+        if (shop.tel.isNotBlank()) put("tel", shop.tel)
+        if (shop.brand.isNotBlank()) put("brand", shop.brand)
+        if (shop.yearLabel.isNotBlank()) put("yearLabel", shop.yearLabel)
     }
 
     fun pinnedShopFromJson(obj: JSONObject): PinnedShop? {
@@ -582,7 +591,11 @@ object JsonMappers {
             openingHours = obj.optCleanString("openingHours"),
             lat = obj.optDoubleOrNull("lat"),
             lng = obj.optDoubleOrNull("lng"),
-            pinnedAt = obj.optLong("pinnedAt", System.currentTimeMillis())
+            pinnedAt = obj.optLong("pinnedAt", System.currentTimeMillis()),
+            kind = obj.optCleanString("kind").ifEmpty { "restaurant" },
+            tel = obj.optCleanString("tel"),
+            brand = obj.optCleanString("brand"),
+            yearLabel = obj.optCleanString("yearLabel")
         )
     }
 
@@ -591,6 +604,7 @@ object JsonMappers {
         put("title", thread.title)
         put("updatedAt", thread.updatedAt)
         put("restaurantCount", thread.restaurantCount)
+        thread.archivedAt?.let { put("archivedAt", it) }
         val msgArr = JSONArray()
         thread.messages.forEach { m ->
             msgArr.put(messageToJson(m))
@@ -609,12 +623,16 @@ object JsonMappers {
                 messageFromJson(mObj)?.let { msgs.add(it) }
             }
         }
+        val archivedAt = if (obj.has("archivedAt") && !obj.isNull("archivedAt")) {
+            obj.optLong("archivedAt", -1L).takeIf { it > 0L }
+        } else null
         return SessionThread(
             sessionId = sid,
             title = obj.optCleanString("title").ifEmpty { "新探店对话" },
             updatedAt = obj.optLong("updatedAt", System.currentTimeMillis()),
             restaurantCount = obj.optInt("restaurantCount", msgs.sumOf { it.restaurants.size }),
-            messages = msgs
+            messages = msgs,
+            archivedAt = archivedAt
         )
     }
 
@@ -669,6 +687,47 @@ object JsonMappers {
         }
         put("restaurants", restArr)
 
+        if (msg.controversies.isNotEmpty()) {
+            val ctrArr = JSONArray()
+            msg.controversies.forEach { c ->
+                val sidesArr = JSONArray()
+                c.sides.forEach { s ->
+                    sidesArr.put(
+                        JSONObject().apply {
+                            put("label", s.label)
+                            put("summary", s.summary)
+                        }
+                    )
+                }
+                ctrArr.put(
+                    JSONObject().apply {
+                        put("id", c.id)
+                        put("topic", c.topic)
+                        put("summary", c.summary)
+                        put("status", c.status)
+                        put("sides", sidesArr)
+                    }
+                )
+            }
+            put("controversies", ctrArr)
+        }
+
+        if (msg.evidence.isNotEmpty()) {
+            val evArr = JSONArray()
+            msg.evidence.forEach { e ->
+                evArr.put(
+                    JSONObject().apply {
+                        put("id", e.id)
+                        put("source", e.source)
+                        put("title", e.title)
+                        put("excerpt", e.excerpt)
+                        put("stance", e.stance)
+                    }
+                )
+            }
+            put("evidence", evArr)
+        }
+
         msg.spatialPlan?.let { sp ->
             put("spatialPlan", spatialPlanToJson(sp))
         }
@@ -706,8 +765,8 @@ object JsonMappers {
             }
         }
         val restaurants = parseRestaurantList(obj.optJSONArray("restaurants"))
-        val controversies = parseControversies(null, restaurants)
-        val evidence = parseEvidence(null, restaurants)
+        val controversies = parseControversies(obj.optJSONArray("controversies"), restaurants)
+        val evidence = parseEvidence(obj.optJSONArray("evidence"), restaurants)
         val spatialPlan = parseSpatialPlan(obj.optJSONObject("spatialPlan"))
 
         return ChatMessage(
@@ -825,6 +884,11 @@ object JsonMappers {
                     put("price", m.price)
                     put("queueStatus", m.queueStatus)
                     put("badge", m.badge)
+                    put("turnIndex", m.turnIndex)
+                    if (m.turnLabel.isNotBlank()) put("turnLabel", m.turnLabel)
+                    if (m.turnPrompt.isNotBlank()) put("turnPrompt", m.turnPrompt)
+                    if (m.turnTimestampMs > 0L) put("turnTimestampMs", m.turnTimestampMs)
+                    if (m.tel.isNotBlank()) put("tel", m.tel)
                 }
             )
         }

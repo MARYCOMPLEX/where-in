@@ -274,10 +274,16 @@ class StorageAndSecretsTest {
                     ChatMessage(id = "u1", role = MessageRole.USER, content = "泰州早茶哪家好"),
                     ChatMessage(id = "a1", role = MessageRole.ASSISTANT, content = "推荐古月楼早茶。", tokenUsage = usage)
                 ),
-                turnMemories = memories
+                turnMemories = memories,
+                archivedAt = 12_345L
             )
             repo.saveSession(thread)
-            repo.savePinnedShops(listOf(PinnedShop(id = "shop_1", name = "古月楼早茶", openingHours = "06:30-13:30")))
+            repo.savePinnedShops(
+                listOf(
+                    PinnedShop(id = "hotel_1", name = "汉庭老街店", kind = "hotel", brand = "华住会", yearLabel = "2024装修", averagePrice = "¥188/晚"),
+                    PinnedShop(id = "shop_1", name = "古月楼早茶", openingHours = "06:30-13:30", tel = "0523-86239888")
+                )
+            )
 
             val loadedSessions = repo.loadAllSessions()
             assertEquals(1, loadedSessions.size)
@@ -285,6 +291,14 @@ class StorageAndSecretsTest {
             assertEquals(3, loaded.turnMemories.size)
             assertEquals(listOf("turn_3", "turn_4", "turn_5"), loaded.turnMemories.map { it.turnId })
             assertEquals(usage, loaded.messages.last().tokenUsage)
+            assertEquals(12_345L, loaded.archivedAt)
+            assertTrue(loaded.isArchived)
+
+            val loadedPins = repo.loadPinnedShops()
+            assertEquals(2, loadedPins.size)
+            assertTrue(loadedPins.first().isHotel)
+            assertEquals("华住会", loadedPins.first().brand)
+            assertEquals("0523-86239888", loadedPins.last().tel)
 
             // D4: Verify SecretKeyStore holds keys while zero API keys appear anywhere on disk
             val secretLlm = "sk-must-never-hit-disk-999"

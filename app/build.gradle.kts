@@ -1,8 +1,53 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val versionProps = Properties().apply {
+    val f = rootProject.file("version.properties")
+    if (f.exists()) {
+        FileInputStream(f).use { load(it) }
+    }
+}
+
+val resolvedVersionName = (project.findProperty("appVersionName") as? String)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: versionProps.getProperty("VERSION_NAME", "1.3.0").trim()
+
+val resolvedVersionCode = (project.findProperty("appVersionCode") as? String)
+    ?.trim()
+    ?.toIntOrNull()
+    ?: versionProps.getProperty("VERSION_CODE", "10300").trim().toIntOrNull()
+    ?: 10300
+
+val resolvedGitSha = (project.findProperty("appGitSha") as? String)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: runCatching {
+        val proc = ProcessBuilder("git", "rev-parse", "--short", "HEAD")
+            .directory(rootProject.projectDir)
+            .redirectErrorStream(true)
+            .start()
+        proc.inputStream.bufferedReader().readText().trim().takeIf {
+            proc.waitFor() == 0 && it.matches(Regex("[0-9a-fA-F]{6,12}"))
+        }
+    }.getOrNull()
+    ?: "local"
+
+val releaseKeystorePath = System.getenv("RELEASE_KEYSTORE_PATH").orEmpty().trim()
+val releaseStorePassword = System.getenv("RELEASE_STORE_PASSWORD").orEmpty()
+val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS").orEmpty()
+val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD").orEmpty()
+val hasReleaseSigning = releaseKeystorePath.isNotEmpty() &&
+    file(releaseKeystorePath).exists() &&
+    releaseStorePassword.isNotEmpty() &&
+    releaseKeyAlias.isNotEmpty() &&
+    releaseKeyPassword.isNotEmpty()
 
 android {
     namespace = "com.foodagent.app"
@@ -12,17 +57,35 @@ android {
         applicationId = "com.foodagent.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
+
+        buildConfigField("String", "GITHUB_OWNER", "\"MARYCOMPLEX\"")
+        buildConfigField("String", "GITHUB_REPO", "\"where-in\"")
+        buildConfigField("String", "GIT_SHA", "\"$resolvedGitSha\"")
 
         vectorDrawables {
             useSupportLibrary = true
         }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

@@ -80,8 +80,21 @@ object AgentPrompts {
             }
 
             if (pinnedShops.isNotEmpty()) {
-                appendLine("## 4. 用户预选车（已收藏门店，请纳入路线/对比考量）")
-                pinnedShops.take(12).forEachIndexed { idx, shop ->
+                val pinnedHotel = pinnedShops.firstOrNull { it.isHotel }
+                val pinnedRestaurants = pinnedShops.filterNot { it.isHotel }
+                appendLine("## 4. 用户预选车（已收藏起点酒店与目标门店，请纳入路线/对比考量）")
+                if (pinnedHotel != null) {
+                    val hMeta = listOfNotNull(
+                        "【已选入住酒店 / 出发起点】${pinnedHotel.name}",
+                        pinnedHotel.brand.takeIf { it.isNotBlank() },
+                        pinnedHotel.yearLabel.takeIf { it.isNotBlank() },
+                        pinnedHotel.rating?.let { "评分$it" },
+                        pinnedHotel.averagePrice?.takeIf { it.isNotBlank() },
+                        pinnedHotel.address.ifBlank { pinnedHotel.district }.takeIf { it.isNotBlank() }
+                    )
+                    appendLine("- ${hMeta.joinToString(" | ")}")
+                }
+                pinnedRestaurants.take(12).forEachIndexed { idx, shop ->
                     val meta = listOfNotNull(
                         "${idx + 1}. ${shop.name}",
                         shop.category.takeIf { it.isNotBlank() },

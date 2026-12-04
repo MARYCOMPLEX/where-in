@@ -65,11 +65,54 @@ app/src/main/java/com/foodagent/app/
 │   ├── storage/     # SecretKeyStore, LocalAgentDatabase, LocalRepository
 │   ├── network/     # SseFrame, JsonMappers
 │   ├── model/       # Models (AppConfig, TurnTokenUsage, TurnMemorySummary, RestaurantCard, SpatialPlan...)
-│   └── external/    # ExternalAppLauncher (高德/点评/携程/小红书一键外跳)
+│   ├── update/      # GithubReleaseUpdater (SemVer 比对/流式下载/SHA-256 校验), ApkInstaller (FileProvider 安装)
+│   └── external/    # ExternalAppLauncher (高德/点评/携程/小红书/浏览器一键外跳)
 ├── feature/
-│   ├── chat/        # ChatViewModel, ChatScreen, PinboardAndSettingsSheets, PlatformChallengeSheet, ...
-│   └── spatial/     # SpatialItineraryCard, MapSurfaceSlot
-└── ui/theme/        # 纯白悬浮卡 + 冷灰画布 Material 3 主题
+│   ├── chat/        # ChatViewModel, ChatScreen (对话优先 5 页签), PinboardAndSettingsSheets (2+7 分页含关于与更新), PlatformChallengeSheet
+│   └── spatial/     # SpatialItineraryCard (酒店预选起点 + 3 子块行程), MapSurfaceSlot (双模式多轮分色地图 + 图例详情与 TipPop)
+└── ui/theme/        # 青瓷液态玻璃（Celadon Liquid Glass）主题、Inter + Noto Sans SC VF 字体与液态玻璃弹窗体系
+```
+
+---
+
+## CI/CD 自动发布与 CHANGELOG 规范
+
+本项目已接入 **GitHub Actions 持续集成与 Tag 自动发版**、**Keep a Changelog 1.1.0** 与 **应用内 GitHub Release 自动检查更新**：
+
+- **版本单一真源**：根目录 [`version.properties`](version.properties) 统一维护 `VERSION_NAME`（遵循 [SemVer 2.0.0](https://semver.org/)）与 `VERSION_CODE`（计算规则：`major × 10000 + minor × 100 + patch`，例如 `1.3.0 → 10300`）。
+- **变更日志规范**：[`CHANGELOG.md`](CHANGELOG.md) 遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/) 与 [Conventional Commits](https://www.conventionalcommits.org/)（`feat:` / `fix:` / `refactor:` / `docs:` / `ci:`）；CI 与发版流均会自动运行 [`scripts/extract_changelog.py`](scripts/extract_changelog.py) 校验格式并提取对应版本的 Release Notes。
+- **持续集成（`.github/workflows/ci.yml`）**：每次 `push` / `pull_request` 自动校验 `CHANGELOG.md`、运行全量 JVM 单元测试并构建 Debug APK 上传为 Artifact。
+- **自动发版（`.github/workflows/release.yml`）**：推送 `vX.Y.Z`（或预发布 `vX.Y.Z-rc.1`）标签后自动执行单测、校验并抽取 `CHANGELOG.md` 对应章节、签名构建 APK、生成 `SHA256SUMS.txt` 并发布至 GitHub Releases；App 内「设置 → 关于」与左侧抽屉底部「关于食途」可直接拉取最新版 Release 说明、流式下载、校验 SHA-256 并调起系统安装器覆盖升级。
+
+### 一次性配置 Release 签名密钥（强烈推荐，保证后续版本可无卸载直接覆盖升级）
+
+1. 在本地生成持久化签名密钥（**切勿提交到 Git**，`.gitignore` 已屏蔽 `*.jks` / `*.keystore`）：
+   ```bash
+   keytool -genkeypair -v -keystore where-in-release.jks -alias where-in \
+     -keyalg RSA -keysize 2048 -validity 10000
+   ```
+2. 将 `where-in-release.jks` 转为单行 Base64（PowerShell）：
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("where-in-release.jks")) | Set-Clipboard
+   ```
+3. 在 GitHub 仓库 `Settings → Secrets and variables → Actions` 新增 4 个 Repository Secrets：
+   - `RELEASE_KEYSTORE_BASE64`：上一步复制的 Base64 字符串
+   - `RELEASE_STORE_PASSWORD`：Keystore 密码
+   - `RELEASE_KEY_ALIAS`：`where-in`
+   - `RELEASE_KEY_PASSWORD`：Key 密码
+   > 若尚未配置以上 4 项 Secret，发版工作流会自动回退为打包可安装的 `where-in-vX.Y.Z-debug.apk` 并在 Release 说明顶部标注提示。
+
+### 一键发版流程
+
+```bash
+# 1. 更新 version.properties 与 CHANGELOG.md 对应版本段落后提交
+git add version.properties CHANGELOG.md
+git commit -m "chore(release): prepare v1.3.0"
+git push origin main
+
+# 2. 打上 SemVer 标签并推送，GitHub Actions 自动构建并发布 Release
+git tag -a v1.3.0 -m "Release v1.3.0"
+git push origin v1.3.0
 ```
 
 ---

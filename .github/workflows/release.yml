@@ -1,0 +1,153 @@
+name: Android Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.3.0; must match CHANGELOG.md)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Test, Sign & Publish GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version & SemVer metadata
+        id: meta
+        shell: bash
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          if [[ ! "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "ERROR: Invalid SemVer tag '$TAG'. Expected vMAJOR.MINOR.PATCH (e.g. v1.3.0)." >&2
+            exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          PRERELEASE_SUFFIX="${BASH_REMATCH[4]}"
+          VERSION_NAME="${TAG#v}"
+          VERSION_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+          IS_PRERELEASE="false"
+          if [[ -n "$PRERELEASE_SUFFIX" ]]; then
+            IS_PRERELEASE="true"
+          fi
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          echo "Resolved release: tag=$TAG versionName=$VERSION_NAME versionCode=$VERSION_CODE prerelease=$IS_PRERELEASE sha=$SHORT_SHA"
+
+      - name: Validate & extract release notes from CHANGELOG.md
+        run: |
+          python3 scripts/extract_changelog.py --validate --version "${{ steps.meta.outputs.tag }}" --out release_notes.md
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Grant execute permission for Gradle wrapper
+        run: chmod +x gradlew
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run full JVM unit tests before release
+        run: ./gradlew testDebugUnitTest --stacktrace --console=plain
+
+      - name: Decode Release Keystore (if configured in Repository Secrets)
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KEYSTORE_B64" && -n "$STORE_PASS" && -n "$KEY_ALIAS" && -n "$KEY_PASS" ]]; then
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "${RUNNER_TEMP}/release.jks"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=${RUNNER_TEMP}/release.jks" >> "$GITHUB_OUTPUT"
+            echo "Release keystore decoded cleanly."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "WARNING: RELEASE_KEYSTORE_* secrets not configured; falling back to installable Debug-signed APK."
+          fi
+
+      - name: Build Signed Release APK
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease \
+            -PappVersionName="${{ steps.meta.outputs.version_name }}" \
+            -PappVersionCode="${{ steps.meta.outputs.version_code }}" \
+            -PappGitSha="${{ steps.meta.outputs.short_sha }}" \
+            --stacktrace --console=plain
+
+      - name: Build Installable Debug APK fallback (when release keystore secret is not set)
+        if: steps.signing.outputs.signed != 'true'
+        run: |
+          ./gradlew assembleDebug \
+            -PappVersionName="${{ steps.meta.outputs.version_name }}" \
+            -PappVersionCode="${{ steps.meta.outputs.version_code }}" \
+            -PappGitSha="${{ steps.meta.outputs.short_sha }}" \
+            --stacktrace --console=plain
+
+      - name: Package release assets & SHA-256 checksums
+        shell: bash
+        run: |
+          mkdir -p dist
+          VER="${{ steps.meta.outputs.version_name }}"
+          if [[ "${{ steps.signing.outputs.signed }}" == "true" ]]; then
+            APK_FILE="where-in-v${VER}-release.apk"
+            cp app/build/outputs/apk/release/app-release.apk "dist/${APK_FILE}"
+          else
+            APK_FILE="where-in-v${VER}-debug.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "dist/${APK_FILE}"
+            printf '\n> ⚠️ 本次构建尚未配置仓库签名密钥（`RELEASE_KEYSTORE_BASE64`），已自动回退提供可直接安装的调试签名包。配置正式签名密钥后将自动发布正式签名 Release 包并支持跨版本无缝覆盖升级。\n' >> release_notes.md
+          fi
+
+          (cd dist && sha256sum "${APK_FILE}" > SHA256SUMS.txt)
+          echo "" >> release_notes.md
+          echo "### 安装包校验（SHA-256）" >> release_notes.md
+          echo '```text' >> release_notes.md
+          cat dist/SHA256SUMS.txt >> release_notes.md
+          echo '```' >> release_notes.md
+
+      - name: Clean temporary keystore
+        if: always() && steps.signing.outputs.signed == 'true'
+        run: rm -f "${{ steps.signing.outputs.keystore_path }}"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "食途 · Where-In ${{ steps.meta.outputs.tag }}"
+          body_path: release_notes.md
+          prerelease: ${{ steps.meta.outputs.is_prerelease }}
+          files: |
+            dist/*.apk
+            dist/SHA256SUMS.txt

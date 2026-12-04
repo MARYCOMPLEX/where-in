@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Where-In Spatial Marker Map</title>
+  <title>Where-In Celadon Spatial Map</title>
   <link rel="stylesheet" href="./leaflet.css" />
   <style>
     html, body, #map {
@@ -12,10 +12,10 @@
       margin: 0;
       padding: 0;
       overflow: hidden;
-      background-color: #F2F1ED;
+      background-color: #EDF5F4;
       background-image:
-        linear-gradient(to right, rgba(140, 144, 153, 0.11) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(140, 144, 153, 0.11) 1px, transparent 1px);
+        linear-gradient(to right, rgba(15, 139, 125, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(15, 139, 125, 0.08) 1px, transparent 1px);
       background-size: 32px 32px;
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
       -webkit-tap-highlight-color: transparent;
@@ -26,22 +26,21 @@
       background: transparent !important;
     }
 
-    /* Editorial minimalist silver-alabaster filter on AMap raster tiles:
-       tames loud highway yellows & colorful POI noise so architectural pins breathe cleanly. */
+    /* Fresh Celadon-Porcelain desaturated map tiles so turn-colored pins pop cleanly */
     .leaflet-tile-pane {
-      filter: saturate(0.32) brightness(1.03) contrast(0.95);
+      filter: saturate(0.28) brightness(1.04) contrast(0.94) hue-rotate(-4deg);
     }
 
     .leaflet-control-attribution {
       font-size: 9px !important;
       background: rgba(255, 255, 255, 0.78) !important;
-      color: #8C9099 !important;
+      color: #7B9092 !important;
       padding: 2px 6px !important;
       border-radius: 6px 0 0 0;
       pointer-events: none;
     }
 
-    /* Architectural Numbered Marker Pin (No chunky pointers, pure refined geometry) */
+    /* Turn-Colored Marker Pin (Unselected: crisp circle; Selected: expanded turn-colored pill) */
     .wi-pin-wrap {
       position: relative;
       display: flex;
@@ -53,17 +52,17 @@
     }
 
     .wi-pin-wrap.selected {
-      transform: translate(-50%, -100%) scale(1.1);
+      transform: translate(-50%, -100%) scale(1.04);
     }
 
     .wi-pin-label {
-      max-width: 124px;
-      padding: 3px 9px;
-      margin-bottom: 5px;
+      max-width: 122px;
+      padding: 2.5px 8px;
+      margin-bottom: 4px;
       border-radius: 8px;
-      background: rgba(255, 255, 255, 0.96);
-      border: 1px solid rgba(20, 21, 23, 0.09);
-      color: #1C1E22;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid rgba(16, 32, 34, 0.08);
+      color: #102022;
       font-size: 11px;
       font-weight: 600;
       line-height: 15px;
@@ -71,19 +70,18 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      box-shadow: 0 3px 10px rgba(20, 21, 23, 0.10);
-    }
-
-    .wi-pin-wrap.selected .wi-pin-label {
-      background: #17181B;
-      border-color: #17181B;
-      color: #FFFFFF;
-      font-weight: 600;
-      box-shadow: 0 6px 16px rgba(20, 21, 23, 0.24);
+      box-shadow: 0 3px 10px rgba(16, 32, 34, 0.10);
     }
 
     .wi-pin-wrap.hide-label .wi-pin-label {
       display: none;
+    }
+
+    .wi-pin-circle-box {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
 
     .wi-pin-circle {
@@ -99,16 +97,63 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 4px 12px rgba(20, 21, 23, 0.22);
+      box-shadow: 0 4px 12px rgba(16, 32, 34, 0.22);
     }
 
-    .wi-pin-wrap.selected .wi-pin-circle {
-      width: 34px;
+    /* Selected marker renders as a sleek floating pill with order circle + full short name */
+    .wi-pin-pill {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       height: 34px;
-      border-width: 3px;
-      font-size: 13.5px;
-      background: #17181B !important;
-      box-shadow: 0 0 0 4px rgba(23, 24, 27, 0.16), 0 8px 20px rgba(20, 21, 23, 0.30);
+      padding: 0 12px 0 6px;
+      border-radius: 999px;
+      border: 2.5px solid #FFFFFF;
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 6px 18px rgba(16, 32, 34, 0.26);
+    }
+
+    .wi-pin-pill-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.22);
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .wi-pin-pill-name {
+      max-width: 118px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .wi-pin-star {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #102022;
+      border: 1.5px solid #FFFFFF;
+      color: #F6C851;
+      font-size: 8.5px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 5px rgba(16, 32, 34, 0.25);
     }
 
     .wi-pin-anchor-dot {
@@ -116,10 +161,10 @@
       height: 5px;
       margin-top: 2px;
       border-radius: 50%;
-      background: rgba(23, 24, 27, 0.32);
+      background: rgba(16, 32, 34, 0.30);
     }
 
-    /* User Location Dot (Refined Steel-Cobalt) */
+    /* User Location Dot (Apple Blue #007AFF) */
     .wi-user-wrap {
       position: relative;
       display: flex;
@@ -143,7 +188,7 @@
       width: 28px;
       height: 28px;
       border-radius: 50%;
-      background: rgba(46, 90, 136, 0.26);
+      background: rgba(0, 122, 255, 0.24);
       animation: wiGpsPulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
     }
 
@@ -152,9 +197,9 @@
       width: 13px;
       height: 13px;
       border-radius: 50%;
-      background: #2E5A88;
+      background: #007AFF;
       border: 2.5px solid #FFFFFF;
-      box-shadow: 0 2px 10px rgba(46, 90, 136, 0.42);
+      box-shadow: 0 2px 10px rgba(0, 122, 255, 0.42);
     }
 
     .wi-user-tag {
@@ -162,13 +207,13 @@
       padding: 2px 7px;
       border-radius: 6px;
       background: rgba(255, 255, 255, 0.94);
-      border: 1px solid rgba(46, 90, 136, 0.24);
-      color: #2E5A88;
+      border: 1px solid rgba(0, 122, 255, 0.24);
+      color: #007AFF;
       font-size: 10px;
       font-weight: 600;
       line-height: 14px;
       white-space: nowrap;
-      box-shadow: 0 2px 6px rgba(20, 21, 23, 0.08);
+      box-shadow: 0 2px 6px rgba(16, 32, 34, 0.08);
     }
 
     @keyframes wiGpsPulse {
@@ -184,6 +229,8 @@
   <script>
     (function () {
       'use strict';
+
+      var TURN_PALETTE = ['#0F8B7D', '#C46A2B', '#2E628C', '#6E5A94', '#3D7A56', '#A65063'];
 
       function postNative(payload) {
         try {
@@ -220,13 +267,12 @@
         return (clipped || base.slice(0, 8)) + '…';
       }
 
-      // Low-chroma editorial mineral colors:
-      // Food -> Matte Terracotta (#A65A38), Hotel -> Deep Mineral Pine (#2D5B57), Landmark -> Steel Slate (#2E5A88)
-      function colorForKind(kind) {
-        var k = String(kind || '').toLowerCase();
-        if (k === 'hotel') return '#2D5B57';
-        if (k === 'landmark' || k === 'origin' || k === 'station') return '#2E5A88';
-        return '#A65A38';
+      function colorForItem(item) {
+        if (item.turnColor && /^#[0-9A-Fa-f]{6}$/.test(String(item.turnColor))) {
+          return String(item.turnColor);
+        }
+        var tIdx = typeof item.turnIndex === 'number' && item.turnIndex > 0 ? item.turnIndex : 1;
+        return TURN_PALETTE[(tIdx - 1) % TURN_PALETTE.length];
       }
 
       function haversineKm(lat1, lng1, lat2, lng2) {
@@ -291,18 +337,36 @@
       }
 
       function buildPinIcon(item, isSelected) {
-        var fill = isSelected ? '#17181B' : colorForKind(item.kind);
+        var fill = colorForItem(item);
         var orderText = escapeHtml(item.order != null ? item.order : '');
         var shortName = cleanShortLabel(item.name, item.shortName);
-        var labelHtml = shortName
-          ? '<div class="wi-pin-label">' + escapeHtml(shortName) + '</div>'
-          : '';
-        var html =
-          '<div class="wi-pin-wrap' + (isSelected ? ' selected' : '') + '">' +
-            labelHtml +
-            '<div class="wi-pin-circle" style="background:' + fill + '">' + orderText + '</div>' +
-            '<div class="wi-pin-anchor-dot"></div>' +
-          '</div>';
+        var starHtml = item.isPinned ? '<div class="wi-pin-star">★</div>' : '';
+
+        var html;
+        if (isSelected) {
+          html =
+            '<div class="wi-pin-wrap selected">' +
+              '<div class="wi-pin-pill" style="background:' + fill + '">' +
+                '<span class="wi-pin-pill-num">' + orderText + '</span>' +
+                '<span class="wi-pin-pill-name">' + escapeHtml(shortName) + '</span>' +
+                starHtml +
+              '</div>' +
+              '<div class="wi-pin-anchor-dot"></div>' +
+            '</div>';
+        } else {
+          var labelHtml = shortName
+            ? '<div class="wi-pin-label">' + escapeHtml(shortName) + '</div>'
+            : '';
+          html =
+            '<div class="wi-pin-wrap">' +
+              labelHtml +
+              '<div class="wi-pin-circle-box">' +
+                '<div class="wi-pin-circle" style="background:' + fill + '">' + orderText + '</div>' +
+                starHtml +
+              '</div>' +
+              '<div class="wi-pin-anchor-dot"></div>' +
+            '</div>';
+        }
         return L.divIcon({
           className: '',
           html: html,
@@ -350,13 +414,10 @@
           var isSelected = item.id === state.selectedId;
           var pt = map.latLngToContainerPoint([item.lat, item.lng]);
           var labelStr = cleanShortLabel(item.name, item.shortName);
-          var labelW = Math.min(128, Math.max(58, labelStr.length * 11.5 + 20));
-          var box = {
-            x1: pt.x - labelW / 2 - 6,
-            x2: pt.x + labelW / 2 + 6,
-            y1: pt.y - 60,
-            y2: pt.y - 26
-          };
+          var labelW = Math.min(136, Math.max(64, labelStr.length * 11.5 + 28));
+          var box = isSelected
+            ? { x1: pt.x - labelW / 2 - 8, x2: pt.x + labelW / 2 + 8, y1: pt.y - 44, y2: pt.y + 4 }
+            : { x1: pt.x - labelW / 2 - 6, x2: pt.x + labelW / 2 + 6, y1: pt.y - 60, y2: pt.y - 24 };
 
           var overlaps = false;
           if (!isSelected) {
@@ -396,7 +457,7 @@
             var isSelected = state.selectedId != null && item.id === state.selectedId;
             var m = L.marker([item.lat, item.lng], {
               icon: buildPinIcon(item, isSelected),
-              zIndexOffset: isSelected ? 1000 : (200 - idx)
+              zIndexOffset: isSelected ? 1000 : (item.isPinned ? 400 - idx : 200 - idx)
             });
             m.on('click', function () {
               state.selectedId = item.id;
@@ -463,8 +524,8 @@
         }
         var bounds = L.latLngBounds(pts);
         map.fitBounds(bounds, {
-          paddingTopLeft: [40, Math.max(44, state.topPadding)],
-          paddingBottomRight: [40, Math.max(32, state.bottomPadding)],
+          paddingTopLeft: [44, Math.max(56, state.topPadding)],
+          paddingBottomRight: [44, Math.max(40, state.bottomPadding)],
           maxZoom: 16,
           animate: false
         });
@@ -541,6 +602,12 @@
         },
         focusUser: function () {
           focusUser();
+        },
+        zoomIn: function () {
+          map.zoomIn();
+        },
+        zoomOut: function () {
+          map.zoomOut();
         }
       };
 

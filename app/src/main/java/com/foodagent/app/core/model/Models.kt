@@ -201,7 +201,9 @@ data class RestaurantCard(
         address = address,
         openingHours = openingHours,
         lat = lat,
-        lng = lng
+        lng = lng,
+        kind = "restaurant",
+        tel = tel
     )
 }
 
@@ -216,8 +218,15 @@ data class PinnedShop(
     val openingHours: String = "",
     val lat: Double? = null,
     val lng: Double? = null,
-    val pinnedAt: Long = System.currentTimeMillis()
-)
+    val pinnedAt: Long = System.currentTimeMillis(),
+    val kind: String = "restaurant", // "restaurant" | "hotel"
+    val tel: String = "",
+    val brand: String = "",
+    val yearLabel: String = ""
+) {
+    val isHotel: Boolean
+        get() = kind.equals("hotel", ignoreCase = true)
+}
 
 data class SpatialMarker(
     val id: String,
@@ -231,7 +240,12 @@ data class SpatialMarker(
     val rating: Double? = null,
     val price: String = "",
     val queueStatus: String = "",
-    val badge: String = ""
+    val badge: String = "",
+    val turnIndex: Int = 1,
+    val turnLabel: String = "",
+    val turnPrompt: String = "",
+    val turnTimestampMs: Long = 0L,
+    val tel: String = ""
 )
 
 data class SpatialRouteLeg(
@@ -279,7 +293,23 @@ data class HotelCandidate(
     val hasTwinBed: Boolean = false,
     val reviewPros: List<String> = emptyList(),
     val reviewCaveats: List<String> = emptyList()
-)
+) {
+    fun toPinnedShop(): PinnedShop = PinnedShop(
+        id = hotelId.ifBlank { ShopHashUtils.computeRestaurantHash32(name) },
+        name = name,
+        category = brand.ifBlank { "连锁酒店" },
+        rating = rating,
+        averagePrice = price?.let { "¥$it/晚" },
+        district = zone,
+        address = address,
+        openingHours = "24h 前台",
+        lat = lat,
+        lng = lng,
+        kind = "hotel",
+        brand = brand,
+        yearLabel = yearLabel
+    )
+}
 
 data class WeatherBadge(
     val city: String = "",
@@ -326,8 +356,12 @@ data class SessionThread(
     val updatedAt: Long = System.currentTimeMillis(),
     val restaurantCount: Int = 0,
     val messages: List<ChatMessage> = emptyList(),
-    val turnMemories: List<TurnMemorySummary> = emptyList()
-)
+    val turnMemories: List<TurnMemorySummary> = emptyList(),
+    val archivedAt: Long? = null
+) {
+    val isArchived: Boolean
+        get() = archivedAt != null
+}
 
 object ShopHashUtils {
     private val recPattern = Regex("^rec_\\d+$", RegexOption.IGNORE_CASE)

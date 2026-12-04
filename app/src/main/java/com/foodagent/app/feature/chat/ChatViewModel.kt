@@ -18,6 +18,7 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.foodagent.app.BuildConfig
 import com.foodagent.app.core.agent.AgentForegroundNotifier
 import com.foodagent.app.core.agent.AgentForegroundService
 import com.foodagent.app.core.agent.AgentTurnRequest
@@ -27,11 +28,14 @@ import com.foodagent.app.core.agent.OnDeviceAgentEngine
 import com.foodagent.app.core.agent.OpenAiCompatibleLlmClient
 import com.foodagent.app.core.edge.ActiveWebViewChallenge
 import com.foodagent.app.core.edge.IsolatedWebViewEngine
+import com.foodagent.app.core.edge.PlatformQrLoginController
+import com.foodagent.app.core.edge.PlatformQrLoginSession
 import com.foodagent.app.core.model.AppConfig
 import com.foodagent.app.core.model.CacheStats
 import com.foodagent.app.core.model.ChatMessage
 import com.foodagent.app.core.model.DiagnosticItem
 import com.foodagent.app.core.model.DiagnosticStatus
+import com.foodagent.app.core.model.HotelCandidate
 import com.foodagent.app.core.model.MessageRole
 import com.foodagent.app.core.model.PinnedShop
 import com.foodagent.app.core.model.PlatformLoginState
@@ -52,7 +56,14 @@ import com.foodagent.app.core.storage.LocalRepository
 import com.foodagent.app.core.storage.SecretKeyStore
 import com.foodagent.app.core.tools.CoordTransform
 import com.foodagent.app.core.tools.OnDeviceToolRegistry
+import com.foodagent.app.core.update.ApkDownloadOutcome
+import com.foodagent.app.core.update.ApkInstallLaunchOutcome
+import com.foodagent.app.core.update.ApkInstaller
+import com.foodagent.app.core.update.GithubReleaseInfo
+import com.foodagent.app.core.update.GithubReleaseUpdater
+import com.foodagent.app.core.update.UpdateCheckResult
 import com.foodagent.app.feature.spatial.SpatialMarkerHelper
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -70,6 +81,42 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.util.UUID
 import kotlin.coroutines.resume
+
+sealed interface UndoBannerEvent {
+    data class ArchivedSession(val sessionId: String, val title: String) : UndoBannerEvent
+    data class RemovedPin(val shop: PinnedShop) : UndoBannerEvent
+}
+
+enum class AppUpdateStatus {
+    IDLE,
+    CHECKING,
+    UP_TO_DATE,
+    UPDATE_AVAILABLE,
+    NO_RELEASES,
+    DOWNLOADING,
+    VERIFYING,
+    READY_TO_INSTALL,
+    ERROR
+}
+
+data class AppUpdateUiState(
+    val currentVersionName: String = BuildConfig.VERSION_NAME,
+    val currentVersionCode: Int = BuildConfig.VERSION_CODE,
+    val gitSha: String = BuildConfig.GIT_SHA,
+    val repoOwner: String = BuildConfig.GITHUB_OWNER,
+    val repoName: String = BuildConfig.GITHUB_REPO,
+    val status: AppUpdateStatus = AppUpdateStatus.IDLE,
+    val latestRelease: GithubReleaseInfo? = null,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val downloadedApkPath: String? = null,
+    val verifiedSha256: Boolean = false,
+    val statusMessage: String = "点击检查 GitHub Releases 最新版本",
+    val lastCheckedAtMs: Long? = null
+) {
+    val hasUpdateBadge: Boolean
+        get() = status == AppUpdateStatus.UPDATE_AVAILABLE || status == AppUpdateStatus.READY_TO_INSTALL
+}
 
 data class ChatUiState(
     val isInitialized: Boolean = false,
@@ -96,6 +143,7 @@ data class ChatUiState(
     val hasDiagnosticReport: Boolean = false,
     val sessions: List<SessionThread> = emptyList(),
     val activeSessionId: String = newDraftId(),
+    val isViewingArchivedSession: Boolean = false,
     val activeTurnMemories: List<TurnMemorySummary> = emptyList(),
     val messages: List<ChatMessage> = emptyList(),
     val isStreaming: Boolean = false,
@@ -104,8 +152,22 @@ data class ChatUiState(
     val inspectingShop: RestaurantCard? = null,
     val mapUserLocationGcj02: Pair<Double, Double>? = null,
     val gpsNotice: String? = null,
-    val statusNotice: String? = null
+    val statusNotice: String? = null,
+    val undoEvent: UndoBannerEvent? = null,
+    val appUpdate: AppUpdateUiState = AppUpdateUiState()
 ) {
+    val activeSessions: List<SessionThread>
+        get() = sessions.filter { !it.isArchived }.sortedByDescending { it.updatedAt }
+
+    val archivedSessions: List<SessionThread>
+        get() = sessions.filter { it.isArchived }.sortedByDescending { it.archivedAt ?: it.updatedAt }
+
+    val pinnedHotel: PinnedShop?
+        get() = pinnedShops.firstOrNull { it.isHotel }
+
+    val pinnedRestaurants: List<PinnedShop>
+        get() = pinnedShops.filterNot { it.isHotel }
+
     companion object {
         fun newDraftId(): String = "draft_${UUID.randomUUID().toString().take(8)}"
 
@@ -127,6 +189,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val secretKeyStore = SecretKeyStore(appContext)
     private val agentDb = LocalAgentDatabase(appContext)
     private val webViewEngine = IsolatedWebViewEngine(appContext)
+    private val qrLoginController = PlatformQrLoginController(appContext, webViewEngine)
     private val toolRegistry = OnDeviceToolRegistry.createDefault(
         cacheStore = agentDb,
         secretKeyStore = secretKeyStore,
@@ -134,6 +197,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     )
     private val llmClient = OpenAiCompatibleLlmClient(secretKeyStore = secretKeyStore)
     private val diagnosticStore = DiagnosticReportStore(secretRedactor = { secretKeyStore.redact(it) })
+    private val releaseUpdater = GithubReleaseUpdater(
+        owner = BuildConfig.GITHUB_OWNER,
+        repo = BuildConfig.GITHUB_REPO
+    )
+    private var updateCheckJob: Job? = null
+    private var updateDownloadJob: Job? = null
 
     private val foregroundNotifier: AgentForegroundNotifier = AndroidAgentForegroundNotifier(
         context = appContext,
@@ -154,6 +223,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     val activeChallenge: StateFlow<ActiveWebViewChallenge?> = webViewEngine.activeChallenge
+    val qrLoginSession: StateFlow<PlatformQrLoginSession?> = qrLoginController.session
 
     private val _uiState = MutableStateFlow(
         ChatUiState(isKeyStorePersistentEncrypted = secretKeyStore.isPersistentEncrypted)
@@ -194,7 +264,173 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     sessions = loadedSessions
                 )
             }
+            // Non-intrusive silent GitHub Release check shortly after startup
+            delay(2_500L)
+            checkForAppUpdate(silent = true)
         }
+    }
+
+    fun repositoryUrl(): String = releaseUpdater.repositoryUrl()
+    fun releasesPageUrl(): String = releaseUpdater.releasesPageUrl()
+    fun changelogUrl(): String = releaseUpdater.changelogUrl()
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        val curStatus = _uiState.value.appUpdate.status
+        if (curStatus == AppUpdateStatus.CHECKING || curStatus == AppUpdateStatus.DOWNLOADING || curStatus == AppUpdateStatus.VERIFYING) {
+            return
+        }
+        updateCheckJob?.cancel()
+        updateCheckJob = viewModelScope.launch {
+            if (!silent) {
+                _uiState.update {
+                    it.copy(
+                        appUpdate = it.appUpdate.copy(
+                            status = AppUpdateStatus.CHECKING,
+                            statusMessage = "正在从 GitHub 获取最新发布版本…"
+                        )
+                    )
+                }
+            }
+            val result = releaseUpdater.checkLatestRelease(BuildConfig.VERSION_NAME)
+            val nowMs = System.currentTimeMillis()
+            _uiState.update { state ->
+                val prev = state.appUpdate
+                val next = when (result) {
+                    is UpdateCheckResult.UpdateAvailable -> prev.copy(
+                        status = AppUpdateStatus.UPDATE_AVAILABLE,
+                        latestRelease = result.release,
+                        downloadedBytes = 0L,
+                        totalBytes = result.release.apkSizeBytes,
+                        downloadedApkPath = null,
+                        verifiedSha256 = false,
+                        statusMessage = "发现新版本 ${result.release.tagName}（发布于 ${result.release.publishedAt.ifBlank { "最新" }}）",
+                        lastCheckedAtMs = nowMs
+                    )
+                    is UpdateCheckResult.UpToDate -> {
+                        if (silent && prev.status == AppUpdateStatus.IDLE) {
+                            prev.copy(
+                                status = AppUpdateStatus.UP_TO_DATE,
+                                latestRelease = result.latestRelease,
+                                statusMessage = "当前已是最新版本 (${result.latestRelease.tagName})",
+                                lastCheckedAtMs = nowMs
+                            )
+                        } else {
+                            prev.copy(
+                                status = AppUpdateStatus.UP_TO_DATE,
+                                latestRelease = result.latestRelease,
+                                statusMessage = "当前已是最新版本（GitHub 最新为 ${result.latestRelease.tagName}）",
+                                lastCheckedAtMs = nowMs
+                            )
+                        }
+                    }
+                    UpdateCheckResult.NoReleasesPublished -> {
+                        if (silent) prev else prev.copy(
+                            status = AppUpdateStatus.NO_RELEASES,
+                            statusMessage = "仓库暂未发布正式 GitHub Release，打 Tag（如 v1.3.0）后将自动触发 CI 发布。",
+                            lastCheckedAtMs = nowMs
+                        )
+                    }
+                    is UpdateCheckResult.Error -> {
+                        if (silent) prev else prev.copy(
+                            status = AppUpdateStatus.ERROR,
+                            statusMessage = result.message,
+                            lastCheckedAtMs = nowMs
+                        )
+                    }
+                }
+                state.copy(appUpdate = next)
+            }
+        }
+    }
+
+    fun startDownloadLatestApk() {
+        val release = _uiState.value.appUpdate.latestRelease ?: return
+        if (_uiState.value.appUpdate.status == AppUpdateStatus.DOWNLOADING) return
+        updateDownloadJob?.cancel()
+        updateDownloadJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    appUpdate = it.appUpdate.copy(
+                        status = AppUpdateStatus.DOWNLOADING,
+                        downloadedBytes = 0L,
+                        totalBytes = release.apkSizeBytes,
+                        statusMessage = "正在下载 ${release.apkName ?: release.tagName}…"
+                    )
+                )
+            }
+            val updatesDir = File(appContext.cacheDir, "updates")
+            val outcome = releaseUpdater.downloadAndVerifyApk(
+                release = release,
+                updatesDir = updatesDir,
+                currentVersionName = BuildConfig.VERSION_NAME,
+                onProgress = { dl, total ->
+                    _uiState.update { state ->
+                        state.copy(
+                            appUpdate = state.appUpdate.copy(
+                                status = AppUpdateStatus.DOWNLOADING,
+                                downloadedBytes = dl,
+                                totalBytes = total
+                            )
+                        )
+                    }
+                },
+                onVerifying = {
+                    _uiState.update { state ->
+                        state.copy(
+                            appUpdate = state.appUpdate.copy(
+                                status = AppUpdateStatus.VERIFYING,
+                                statusMessage = "下载完成，正在校验 SHA-256 完整性…"
+                            )
+                        )
+                    }
+                }
+            )
+
+            _uiState.update { state ->
+                val next = when (outcome) {
+                    is ApkDownloadOutcome.Ready -> state.appUpdate.copy(
+                        status = AppUpdateStatus.READY_TO_INSTALL,
+                        downloadedApkPath = outcome.apkFile.absolutePath,
+                        verifiedSha256 = outcome.verifiedSha256,
+                        statusMessage = if (outcome.verifiedSha256) {
+                            "安装包已就绪并通过 SHA-256 校验，点击立即安装"
+                        } else {
+                            "安装包已下载就绪，点击立即安装"
+                        }
+                    )
+                    is ApkDownloadOutcome.Failed -> state.appUpdate.copy(
+                        status = AppUpdateStatus.ERROR,
+                        statusMessage = outcome.message
+                    )
+                }
+                state.copy(appUpdate = next)
+            }
+        }
+    }
+
+    fun cancelApkDownload() {
+        releaseUpdater.cancelActiveDownload()
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        _uiState.update { state ->
+            val hasRel = state.appUpdate.latestRelease != null
+            state.copy(
+                appUpdate = state.appUpdate.copy(
+                    status = if (hasRel) AppUpdateStatus.UPDATE_AVAILABLE else AppUpdateStatus.IDLE,
+                    downloadedBytes = 0L,
+                    statusMessage = "已取消下载"
+                )
+            )
+        }
+    }
+
+    fun installDownloadedApk(hostContext: Context): ApkInstallLaunchOutcome {
+        val path = _uiState.value.appUpdate.downloadedApkPath ?: return ApkInstallLaunchOutcome.FILE_MISSING
+        return ApkInstaller.launchApkInstall(hostContext, File(path))
+    }
+
+    fun openUnknownSourcesSettings(hostContext: Context) {
+        ApkInstaller.openUnknownSourcesSettings(hostContext)
     }
 
     fun onAppForegroundChanged(isForeground: Boolean) {
@@ -495,17 +731,74 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openPlatformChallengePreview(platform: String) {
-        viewModelScope.launch {
-            val targetUrl = if (platform.lowercase().startsWith("xhs")) {
-                "https://www.xiaohongshu.com/explore"
-            } else {
-                "https://m.dianping.com"
+        openPlatformQrLogin(platform)
+    }
+
+    fun openPlatformQrLogin(platform: String) {
+        val norm = PlatformQrLoginController.normalizePlatform(platform)
+        val started = qrLoginController.start(
+            scope = viewModelScope,
+            platform = norm,
+            onLoginConfirmed = { handleQrLoginConfirmed(norm) }
+        )
+        if (!started) {
+            _uiState.update {
+                it.copy(statusNotice = "小红书正在执行端侧采集，请先在验证窗口完成或等待当前步骤结束")
             }
-            val opened = webViewEngine.openInteractiveSessionSheet(platform, targetUrl)
-            if (!opened) {
-                _uiState.update {
-                    it.copy(statusNotice = "该平台正在执行端侧采集，请等待当前步骤完成后再打开预登录")
-                }
+        }
+    }
+
+    fun refreshPlatformQrLogin() {
+        val norm = qrLoginSession.value?.platform ?: return
+        qrLoginController.refreshQr(
+            scope = viewModelScope,
+            onLoginConfirmed = { handleQrLoginConfirmed(norm) }
+        )
+    }
+
+    fun openQrVerificationWebView() {
+        qrLoginController.openVerificationWebView(viewModelScope)
+    }
+
+    fun reloadQrVerificationWebView() {
+        qrLoginController.reloadVerificationWebView(viewModelScope)
+    }
+
+    fun finishQrVerificationWebViewAndResume() {
+        val norm = qrLoginSession.value?.platform ?: return
+        qrLoginController.finishVerificationWebViewAndResume(
+            scope = viewModelScope,
+            onLoginConfirmed = { handleQrLoginConfirmed(norm) }
+        )
+        scheduleLoginStateRefresh()
+    }
+
+    fun saveActiveQrToGallery() {
+        viewModelScope.launch {
+            qrLoginController.saveCurrentQrToGallery()
+        }
+    }
+
+    fun dismissPlatformQrLogin() {
+        qrLoginController.dismiss()
+        scheduleLoginStateRefresh()
+    }
+
+    private fun handleQrLoginConfirmed(normPlatform: String) {
+        viewModelScope.launch {
+            refreshPlatformLoginStates()
+            val label = PlatformQrLoginController.platformLabel(normPlatform)
+            _uiState.update {
+                it.copy(statusNotice = "${label}扫码登录成功，登录态已保存到本机沙箱")
+            }
+            delay(1_150L)
+            qrLoginController.dismiss()
+            // If a mid-research challenge for this platform is waiting, auto-resume it with the fresh session
+            val waitingChallenge = webViewEngine.activeChallenge.value
+            if (waitingChallenge != null &&
+                PlatformQrLoginController.normalizePlatform(waitingChallenge.platform) == normPlatform
+            ) {
+                webViewEngine.notifyUserContinue()
             }
         }
     }
@@ -620,24 +913,73 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var undoAutoDismissJob: Job? = null
+
+    private fun showUndoEvent(event: UndoBannerEvent) {
+        undoAutoDismissJob?.cancel()
+        _uiState.update { it.copy(undoEvent = event) }
+        undoAutoDismissJob = viewModelScope.launch {
+            delay(5_000L)
+            _uiState.update { state ->
+                if (state.undoEvent == event) state.copy(undoEvent = null) else state
+            }
+        }
+    }
+
+    fun dismissUndoEvent() {
+        undoAutoDismissJob?.cancel()
+        _uiState.update { it.copy(undoEvent = null) }
+    }
+
+    fun undoLastAction() {
+        val event = _uiState.value.undoEvent ?: return
+        dismissUndoEvent()
+        when (event) {
+            is UndoBannerEvent.ArchivedSession -> restoreSession(event.sessionId, selectAfterRestore = false)
+            is UndoBannerEvent.RemovedPin -> {
+                val current = _uiState.value.pinnedShops.toMutableList()
+                val norm = ShopHashUtils.normalizeDedupKey(event.shop.name)
+                if (event.shop.isHotel) {
+                    current.removeAll { it.isHotel }
+                    current.add(0, event.shop)
+                } else if (current.none { it.id == event.shop.id || ShopHashUtils.normalizeDedupKey(it.name) == norm }) {
+                    current.add(0, event.shop)
+                }
+                _uiState.update { it.copy(pinnedShops = current) }
+                viewModelScope.launch { repo.savePinnedShops(current) }
+            }
+        }
+    }
+
     fun togglePinMarker(marker: SpatialMarker) {
         val current = _uiState.value.pinnedShops.toMutableList()
         val normName = ShopHashUtils.normalizeDedupKey(marker.name)
         val existingIdx = current.indexOfFirst {
             it.id == marker.id || (normName.isNotEmpty() && ShopHashUtils.normalizeDedupKey(it.name) == normName)
         }
+        val isHotelMarker = SpatialMarkerHelper.normalizeKind(marker.kind) == "hotel"
         if (existingIdx >= 0) {
-            current.removeAt(existingIdx)
+            val removed = current.removeAt(existingIdx)
+            _uiState.update { it.copy(pinnedShops = current) }
+            showUndoEvent(UndoBannerEvent.RemovedPin(removed))
         } else {
-            current.add(0, SpatialMarkerHelper.toPinnedShop(marker))
+            val newPin = SpatialMarkerHelper.toPinnedShop(marker)
+            if (isHotelMarker) {
+                current.removeAll { it.isHotel }
+            }
+            current.add(0, newPin)
+            _uiState.update { it.copy(pinnedShops = current) }
         }
-        _uiState.update { it.copy(pinnedShops = current) }
         viewModelScope.launch {
             repo.savePinnedShops(current)
         }
     }
 
     override fun onCleared() {
+        qrLoginController.dismiss()
+        releaseUpdater.cancelActiveDownload()
+        updateCheckJob?.cancel()
+        updateDownloadJob?.cancel()
         if (AgentForegroundService.onStopRequested != null) {
             AgentForegroundService.onStopRequested = null
         }
@@ -747,17 +1089,65 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun isHotelPinned(hotel: HotelCandidate): Boolean {
+        val normName = ShopHashUtils.normalizeDedupKey(hotel.name)
+        return _uiState.value.pinnedHotel?.let { cur ->
+            (hotel.hotelId.isNotBlank() && cur.id == hotel.hotelId) ||
+                (normName.isNotEmpty() && ShopHashUtils.normalizeDedupKey(cur.name) == normName)
+        } ?: false
+    }
+
+    /**
+     * Pins or unpins a hotel into Pinboard's dedicated origin hotel slot (NEVER fires an LLM turn).
+     * When swapping an already-pinned different hotel, UI should confirm via LiquidGlassConfirmDialog
+     * before invoking this method.
+     */
+    fun pinOrToggleHotel(hotel: HotelCandidate) {
+        val current = _uiState.value.pinnedShops.toMutableList()
+        val normName = ShopHashUtils.normalizeDedupKey(hotel.name)
+        val existingIdx = current.indexOfFirst {
+            it.isHotel && (
+                (hotel.hotelId.isNotBlank() && it.id == hotel.hotelId) ||
+                    (normName.isNotEmpty() && ShopHashUtils.normalizeDedupKey(it.name) == normName)
+                )
+        }
+        if (existingIdx >= 0) {
+            val removed = current.removeAt(existingIdx)
+            _uiState.update { it.copy(pinnedShops = current) }
+            showUndoEvent(UndoBannerEvent.RemovedPin(removed))
+        } else {
+            current.removeAll { it.isHotel }
+            current.add(0, hotel.toPinnedShop())
+            _uiState.update { it.copy(pinnedShops = current) }
+        }
+        viewModelScope.launch {
+            repo.savePinnedShops(current)
+        }
+    }
+
     fun togglePinShop(card: RestaurantCard) {
         val current = _uiState.value.pinnedShops.toMutableList()
         val normName = ShopHashUtils.normalizeDedupKey(card.name)
         val existingIdx = current.indexOfFirst {
-            it.id == card.id || ShopHashUtils.normalizeDedupKey(it.name) == normName
+            !it.isHotel && (it.id == card.id || ShopHashUtils.normalizeDedupKey(it.name) == normName)
         }
         if (existingIdx >= 0) {
-            current.removeAt(existingIdx)
+            val removed = current.removeAt(existingIdx)
+            _uiState.update { it.copy(pinnedShops = current) }
+            showUndoEvent(UndoBannerEvent.RemovedPin(removed))
         } else {
             current.add(0, card.toPinnedShop())
+            _uiState.update { it.copy(pinnedShops = current) }
         }
+        viewModelScope.launch {
+            repo.savePinnedShops(current)
+        }
+    }
+
+    fun ensureShopPinned(card: RestaurantCard) {
+        if (isShopPinned(card.id, card.name)) return
+        val current = _uiState.value.pinnedShops.toMutableList()
+        current.add(0, card.toPinnedShop())
         _uiState.update { it.copy(pinnedShops = current) }
         viewModelScope.launch {
             repo.savePinnedShops(current)
@@ -766,9 +1156,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removePinnedShop(shopId: String) {
         val current = _uiState.value.pinnedShops.toMutableList()
-        val removed = current.removeAll { it.id == shopId }
-        if (!removed) return
+        val idx = current.indexOfFirst { it.id == shopId }
+        if (idx < 0) return
+        val removed = current.removeAt(idx)
         _uiState.update { it.copy(pinnedShops = current) }
+        showUndoEvent(UndoBannerEvent.RemovedPin(removed))
         viewModelScope.launch {
             repo.savePinnedShops(current)
         }
@@ -786,6 +1178,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 activeSessionId = ChatUiState.newDraftId(),
+                isViewingArchivedSession = false,
                 activeTurnMemories = emptyList(),
                 messages = emptyList(),
                 isStreaming = false
@@ -799,6 +1192,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 activeSessionId = target.sessionId,
+                isViewingArchivedSession = target.isArchived,
                 activeTurnMemories = target.turnMemories.takeLast(LocalRepository.MAX_PERSISTED_TURN_MEMORIES),
                 messages = target.messages,
                 isStreaming = false
@@ -806,7 +1200,70 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteSession(sessionId: String) {
+    fun previewArchivedSession(sessionId: String) {
+        val target = _uiState.value.sessions.firstOrNull { it.sessionId == sessionId && it.isArchived } ?: return
+        stopStreaming()
+        _uiState.update {
+            it.copy(
+                activeSessionId = target.sessionId,
+                isViewingArchivedSession = true,
+                activeTurnMemories = target.turnMemories.takeLast(LocalRepository.MAX_PERSISTED_TURN_MEMORIES),
+                messages = target.messages,
+                isStreaming = false
+            )
+        }
+    }
+
+    /**
+     * Soft-archives a session instead of permanently deleting it. Recoverable anytime from
+     * Settings -> 归档 tab or via the immediate Undo bar.
+     */
+    fun archiveSession(sessionId: String) {
+        val target = _uiState.value.sessions.firstOrNull { it.sessionId == sessionId } ?: return
+        if (target.isArchived) return
+        val archivedThread = target.copy(archivedAt = System.currentTimeMillis())
+        val wasActive = _uiState.value.activeSessionId == sessionId
+        val nextSessions = _uiState.value.sessions.map {
+            if (it.sessionId == sessionId) archivedThread else it
+        }
+        if (wasActive) stopStreaming()
+        _uiState.update {
+            it.copy(
+                sessions = nextSessions,
+                activeSessionId = if (wasActive) ChatUiState.newDraftId() else it.activeSessionId,
+                isViewingArchivedSession = if (wasActive) false else it.isViewingArchivedSession,
+                activeTurnMemories = if (wasActive) emptyList() else it.activeTurnMemories,
+                messages = if (wasActive) emptyList() else it.messages
+            )
+        }
+        showUndoEvent(UndoBannerEvent.ArchivedSession(sessionId = target.sessionId, title = target.title))
+        viewModelScope.launch {
+            repo.saveSession(archivedThread)
+        }
+    }
+
+    fun restoreSession(sessionId: String, selectAfterRestore: Boolean = true) {
+        val target = _uiState.value.sessions.firstOrNull { it.sessionId == sessionId } ?: return
+        val restored = target.copy(archivedAt = null, updatedAt = System.currentTimeMillis())
+        val nextSessions = _uiState.value.sessions.map {
+            if (it.sessionId == sessionId) restored else it
+        }.sortedByDescending { it.updatedAt }
+        _uiState.update { state ->
+            val shouldActivate = selectAfterRestore || state.activeSessionId == sessionId
+            state.copy(
+                sessions = nextSessions,
+                activeSessionId = if (shouldActivate) restored.sessionId else state.activeSessionId,
+                isViewingArchivedSession = if (shouldActivate) false else state.isViewingArchivedSession,
+                activeTurnMemories = if (shouldActivate) restored.turnMemories.takeLast(LocalRepository.MAX_PERSISTED_TURN_MEMORIES) else state.activeTurnMemories,
+                messages = if (shouldActivate) restored.messages else state.messages
+            )
+        }
+        viewModelScope.launch {
+            repo.saveSession(restored)
+        }
+    }
+
+    fun purgeSessionPermanently(sessionId: String) {
         viewModelScope.launch {
             repo.deleteSession(sessionId)
             val remaining = _uiState.value.sessions.filterNot { it.sessionId == sessionId }
@@ -815,11 +1272,36 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     sessions = remaining,
                     activeSessionId = if (wasActive) ChatUiState.newDraftId() else it.activeSessionId,
+                    isViewingArchivedSession = if (wasActive) false else it.isViewingArchivedSession,
                     activeTurnMemories = if (wasActive) emptyList() else it.activeTurnMemories,
                     messages = if (wasActive) emptyList() else it.messages
                 )
             }
         }
+    }
+
+    fun purgeAllArchivedSessions() {
+        val toPurge = _uiState.value.archivedSessions.map { it.sessionId }
+        if (toPurge.isEmpty()) return
+        val purgeSet = toPurge.toHashSet()
+        viewModelScope.launch {
+            toPurge.forEach { repo.deleteSession(it) }
+            val remaining = _uiState.value.sessions.filterNot { it.sessionId in purgeSet }
+            val wasActive = _uiState.value.activeSessionId in purgeSet
+            _uiState.update {
+                it.copy(
+                    sessions = remaining,
+                    activeSessionId = if (wasActive) ChatUiState.newDraftId() else it.activeSessionId,
+                    isViewingArchivedSession = if (wasActive) false else it.isViewingArchivedSession,
+                    activeTurnMemories = if (wasActive) emptyList() else it.activeTurnMemories,
+                    messages = if (wasActive) emptyList() else it.messages
+                )
+            }
+        }
+    }
+
+    fun deleteSession(sessionId: String) {
+        archiveSession(sessionId)
     }
 
     fun stopStreaming() {
@@ -833,7 +1315,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun sendMessage(rawQuery: String, forcePins: List<PinnedShop>? = null) {
         val query = rawQuery.trim()
-        if (query.isEmpty() || _uiState.value.isStreaming) return
+        if (query.isEmpty() || _uiState.value.isStreaming || _uiState.value.isViewingArchivedSession) return
 
         if (!secretKeyStore.hasLlmApiKey()) {
             _uiState.update {
@@ -1341,7 +1823,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             updatedAt = System.currentTimeMillis(),
             restaurantCount = snapshot.messages.sumOf { it.restaurants.size },
             messages = snapshot.messages,
-            turnMemories = snapshot.activeTurnMemories.takeLast(LocalRepository.MAX_PERSISTED_TURN_MEMORIES)
+            turnMemories = snapshot.activeTurnMemories.takeLast(LocalRepository.MAX_PERSISTED_TURN_MEMORIES),
+            archivedAt = existing?.archivedAt
         )
         repo.saveSession(thread)
         val updatedSessions = (listOf(thread) + snapshot.sessions.filterNot { it.sessionId == sessionId })

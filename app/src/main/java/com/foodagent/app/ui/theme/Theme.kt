@@ -1,68 +1,272 @@
 package com.foodagent.app.ui.theme
 
+import android.content.Context
+import android.graphics.Typeface
+import android.graphics.fonts.Font as PlatformFont
+import android.graphics.fonts.FontFamily as PlatformFontFamily
+import android.graphics.fonts.FontVariationAxis
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.AndroidFont
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontLoadingStrategy
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
 import com.foodagent.app.R
 import com.foodagent.app.core.model.ShopHashUtils
+import java.util.concurrent.ConcurrentHashMap
 
-// Editorial Monochrome + Warm Stone + Low-Chroma Mineral palette
-// Pure elevated white cards on warm alabaster canvas — restrained, spacious, architectural.
+// =============================================================================
+// Celadon Liquid Glass Palette (青瓷液态玻璃 · iOS 26 Calibrated)
+// 90%+ ultra-fresh pale porcelain/white canvas + single celadon accent + mineral turn tokens.
+// =============================================================================
 val PureWhite = Color(0xFFFFFFFF)
-val CanvasGray = Color(0xFFF6F6F3)
-val SurfaceGray50 = Color(0xFFF6F6F3)
-val SurfaceGray100 = Color(0xFFEEECE7)
-val SurfaceGray200 = Color(0xFFE5E3DD)
-val BorderGray = Color(0xFFE6E4DE)
-val BorderSubtle = Color(0xFFF0EEE9)
+val CeladonCanvas = Color(0xFFF3F8F7)
+val CeladonCanvasTop = Color(0xFFECF5F4)
+val CeladonCanvasBottom = Color(0xFFF7FAFA)
 
-val InkPrimary = Color(0xFF141517)
-val InkSecondary = Color(0xFF52565E)
-val InkMuted = Color(0xFF8C9099)
-val BrandCharcoal = Color(0xFF17181B)
+val GlassSurface = Color(0xF2FFFFFF)
+val GlassSurfaceSoft = Color(0xE8F7FBFA)
+val GlassMuted = Color(0xFFEEF5F4)
+val GlassBorder = Color(0xFFD7E6E3)
+val GlassBorderSubtle = Color(0xFFE7F0EE)
+val GlassHighlight = Color(0xEBFFFFFF)
+val DarkGlassSurface = Color(0xF2102022)
 
-// Refined Matte Terracotta (Food / Culinary accent — replaces saturated orange)
-val AccentOrange = Color(0xFFA65A38)
-val AccentOrangeBright = Color(0xFFC27856)
-val AccentOrangeSoft = Color(0xFFF7F1EC)
+// Primary Celadon & Deep Ink
+val CeladonPrimary = Color(0xFF0F8B7D)
+val CeladonDark = Color(0xFF0B6D62)
+val CeladonSoft = Color(0xFFE4F4F1)
+val CeladonSoftBorder = Color(0xFFBBE1DB)
+val CeladonDeepInk = Color(0xFF102022)
 
-// Botanical Forest Green (Success / Smooth status)
-val AccentGreen = Color(0xFF2B6B52)
-val AccentGreenSoft = Color(0xFFEDF5F1)
+// Multi-Turn Mineral Marker Palette
+val TurnColor1 = Color(0xFF0F8B7D) // 第1轮：青瓷绿
+val TurnColor2 = Color(0xFFC46A2B) // 第2轮：釉陶橘
+val TurnColor3 = Color(0xFF2E628C) // 第3轮：靛青蓝
+val TurnColor4 = Color(0xFF6E5A94) // 第4轮：苍苔紫
+val TurnColor5 = Color(0xFF3D7A56) // 第5轮：松针绿
+val TurnColor6 = Color(0xFFA65063) // 第6轮：胭脂陶
 
-// Warm Ochre Sand (Notice / Queue caution)
-val AccentAmber = Color(0xFF946224)
-val AccentAmberBar = Color(0xFFB57D36)
-val AccentAmberSoft = Color(0xFFF9F4EB)
+val TurnSoft1 = Color(0xFFE4F4F1)
+val TurnSoft2 = Color(0xFFFBF0E7)
+val TurnSoft3 = Color(0xFFEBF3FA)
+val TurnSoft4 = Color(0xFFF2EFF8)
+val TurnSoft5 = Color(0xFFEAF5EE)
+val TurnSoft6 = Color(0xFFFAEEF1)
 
-// Muted Crimson Clay (Closing warning / Error)
-val AccentRed = Color(0xFFB33A3A)
-val AccentRedSoft = Color(0xFFFAF0F0)
+val AppleGpsBlue = Color(0xFF007AFF)
 
-// Deep Mineral Pine-Slate (Hotel / Stay accent — replaces electric violet)
-val AccentViolet = Color(0xFF2D5B57)
-val AccentVioletSoft = Color(0xFFEEF4F3)
-val AccentVioletBorder = Color(0xFFD2E0DE)
+// Backward-compatible semantic aliases unified to Celadon Liquid Glass
+val CanvasGray = CeladonCanvas
+val SurfaceGray50 = CeladonCanvas
+val SurfaceGray100 = GlassMuted
+val SurfaceGray200 = Color(0xFFE2ECEA)
+val BorderGray = GlassBorder
+val BorderSubtle = GlassBorderSubtle
 
-// Architectural Steel Blue (Location / Map accent — replaces loud royal blue)
-val AccentBlue = Color(0xFF2E5A88)
-val AccentBlueSoft = Color(0xFFEFF3F8)
+val InkPrimary = Color(0xFF102022)
+val InkSecondary = Color(0xFF475C5E)
+val InkMuted = Color(0xFF7B9092)
+val BrandCharcoal = CeladonDeepInk
+
+val AccentOrange = Color(0xFFC46A2B)
+val AccentOrangeBright = Color(0xFFD98245)
+val AccentOrangeSoft = Color(0xFFFBF0E7)
+
+val AccentGreen = CeladonPrimary
+val AccentGreenSoft = CeladonSoft
+
+val AccentAmber = Color(0xFFA66B1F)
+val AccentAmberBar = Color(0xFFC98A32)
+val AccentAmberSoft = Color(0xFFFAF3E6)
+
+val AccentRed = Color(0xFFC43B3B)
+val AccentRedSoft = Color(0xFFFCF0F0)
+
+val AccentViolet = Color(0xFF2E628C)
+val AccentVioletSoft = Color(0xFFEBF3FA)
+val AccentVioletBorder = Color(0xFFC8DCEE)
+
+val AccentBlue = Color(0xFF2E628C)
+val AccentBlueSoft = Color(0xFFEBF3FA)
+
+private val turnColorPalette = listOf(
+    TurnColor1,
+    TurnColor2,
+    TurnColor3,
+    TurnColor4,
+    TurnColor5,
+    TurnColor6
+)
+
+private val turnSoftPalette = listOf(
+    TurnSoft1,
+    TurnSoft2,
+    TurnSoft3,
+    TurnSoft4,
+    TurnSoft5,
+    TurnSoft6
+)
+
+private val turnHexPalette = listOf(
+    "#0F8B7D",
+    "#C46A2B",
+    "#2E628C",
+    "#6E5A94",
+    "#3D7A56",
+    "#A65063"
+)
+
+fun turnColorForIndex(turnIndex: Int): Color {
+    if (turnIndex <= 0) return TurnColor1
+    return turnColorPalette[(turnIndex - 1) % turnColorPalette.size]
+}
+
+fun turnSoftColorForIndex(turnIndex: Int): Color {
+    if (turnIndex <= 0) return TurnSoft1
+    return turnSoftPalette[(turnIndex - 1) % turnSoftPalette.size]
+}
+
+fun turnHexForIndex(turnIndex: Int): String {
+    if (turnIndex <= 0) return turnHexPalette[0]
+    return turnHexPalette[(turnIndex - 1) % turnHexPalette.size]
+}
+
+// =============================================================================
+// Calibrated Typography: Inter-VF (Latin/Digits/Tabular) + Noto Sans SC VF (CJK)
+// Uses PingFang-SC optical weights (390 / 480 / 560 / 590) via CustomFallbackBuilder on API 29+.
+// =============================================================================
+
+@RequiresApi(Build.VERSION_CODES.Q)
+private object InterNotoFallbackLoader : AndroidFont.TypefaceLoader {
+    private val cache = ConcurrentHashMap<String, Typeface>()
+
+    override fun loadBlocking(context: Context, font: AndroidFont): Typeface? {
+        val spec = font as? InterNotoAndroidFont ?: return null
+        val key = "${spec.latinWeight}_${spec.cjkWeight}"
+        return cache.getOrPut(key) {
+            runCatching {
+                val res = context.resources
+                val interFont = PlatformFont.Builder(res, R.font.inter_vf)
+                    .setWeight(spec.latinWeight)
+                    .setFontVariationSettings(arrayOf(FontVariationAxis("wght", spec.latinWeight.toFloat())))
+                    .build()
+                val notoFont = PlatformFont.Builder(res, R.font.noto_sans_sc_vf)
+                    .setWeight(spec.cjkWeight)
+                    .setFontVariationSettings(arrayOf(FontVariationAxis("wght", spec.cjkWeight.toFloat())))
+                    .build()
+                Typeface.CustomFallbackBuilder(PlatformFontFamily.Builder(interFont).build())
+                    .addCustomFallback(PlatformFontFamily.Builder(notoFont).build())
+                    .build()
+            }.getOrElse {
+                Typeface.DEFAULT
+            }
+        }
+    }
+
+    override suspend fun awaitLoad(context: Context, font: AndroidFont): Typeface? {
+        return loadBlocking(context, font)
+    }
+}
+
+@OptIn(ExperimentalTextApi::class)
+@RequiresApi(Build.VERSION_CODES.Q)
+private class InterNotoAndroidFont(
+    override val weight: FontWeight,
+    val latinWeight: Int,
+    val cjkWeight: Int
+) : AndroidFont(
+    loadingStrategy = FontLoadingStrategy.Blocking,
+    typefaceLoader = InterNotoFallbackLoader,
+    variationSettings = FontVariation.Settings()
+) {
+    override val style: FontStyle = FontStyle.Normal
+}
+
+@OptIn(ExperimentalTextApi::class)
+val CeladonFontFamily: FontFamily by lazy {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        FontFamily(
+            InterNotoAndroidFont(FontWeight.Normal, latinWeight = 400, cjkWeight = 390),
+            InterNotoAndroidFont(FontWeight.Medium, latinWeight = 500, cjkWeight = 480),
+            InterNotoAndroidFont(FontWeight.SemiBold, latinWeight = 600, cjkWeight = 560),
+            InterNotoAndroidFont(FontWeight.Bold, latinWeight = 700, cjkWeight = 590)
+        )
+    } else {
+        FontFamily(
+            Font(
+                resId = R.font.noto_sans_sc_vf,
+                weight = FontWeight.Normal,
+                variationSettings = FontVariation.Settings(FontVariation.weight(390))
+            ),
+            Font(
+                resId = R.font.noto_sans_sc_vf,
+                weight = FontWeight.Medium,
+                variationSettings = FontVariation.Settings(FontVariation.weight(480))
+            ),
+            Font(
+                resId = R.font.noto_sans_sc_vf,
+                weight = FontWeight.SemiBold,
+                variationSettings = FontVariation.Settings(FontVariation.weight(560))
+            ),
+            Font(
+                resId = R.font.noto_sans_sc_vf,
+                weight = FontWeight.Bold,
+                variationSettings = FontVariation.Settings(FontVariation.weight(590))
+            )
+        )
+    }
+}
+
+private val defaultTypo = Typography()
+private fun TextStyle.withCeladonFont(): TextStyle = copy(
+    fontFamily = CeladonFontFamily,
+    fontFeatureSettings = "tnum"
+)
+
+val CeladonTypography = Typography(
+    displayLarge = defaultTypo.displayLarge.withCeladonFont(),
+    displayMedium = defaultTypo.displayMedium.withCeladonFont(),
+    displaySmall = defaultTypo.displaySmall.withCeladonFont(),
+    headlineLarge = defaultTypo.headlineLarge.withCeladonFont(),
+    headlineMedium = defaultTypo.headlineMedium.withCeladonFont(),
+    headlineSmall = defaultTypo.headlineSmall.withCeladonFont(),
+    titleLarge = defaultTypo.titleLarge.withCeladonFont(),
+    titleMedium = defaultTypo.titleMedium.withCeladonFont(),
+    titleSmall = defaultTypo.titleSmall.withCeladonFont(),
+    bodyLarge = defaultTypo.bodyLarge.withCeladonFont(),
+    bodyMedium = defaultTypo.bodyMedium.withCeladonFont(),
+    bodySmall = defaultTypo.bodySmall.withCeladonFont(),
+    labelLarge = defaultTypo.labelLarge.withCeladonFont(),
+    labelMedium = defaultTypo.labelMedium.withCeladonFont(),
+    labelSmall = defaultTypo.labelSmall.withCeladonFont()
+)
 
 private val FoodAgentLightColors = lightColorScheme(
-    primary = BrandCharcoal,
+    primary = CeladonPrimary,
     onPrimary = PureWhite,
-    primaryContainer = SurfaceGray100,
-    onPrimaryContainer = InkPrimary,
-    secondary = AccentOrange,
+    primaryContainer = CeladonSoft,
+    onPrimaryContainer = CeladonDark,
+    secondary = TurnColor3,
     onSecondary = PureWhite,
-    background = CanvasGray,
+    background = CeladonCanvas,
     onBackground = InkPrimary,
-    surface = PureWhite,
+    surface = GlassSurface,
     onSurface = InkPrimary,
-    surfaceVariant = CanvasGray,
+    surfaceVariant = GlassMuted,
     onSurfaceVariant = InkSecondary,
-    outline = BorderGray,
+    outline = GlassBorder,
+    outlineVariant = GlassBorderSubtle,
     error = AccentRed,
     onError = PureWhite
 )
@@ -71,6 +275,7 @@ private val FoodAgentLightColors = lightColorScheme(
 fun FoodAgentTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = FoodAgentLightColors,
+        typography = CeladonTypography,
         content = content
     )
 }

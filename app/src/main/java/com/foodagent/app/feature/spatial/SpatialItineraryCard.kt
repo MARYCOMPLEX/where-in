@@ -1,5 +1,6 @@
 package com.foodagent.app.feature.spatial
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -9,7 +10,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,17 +17,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +51,7 @@ import com.foodagent.app.core.external.ExternalAppLauncher
 import com.foodagent.app.core.model.CommuteCell
 import com.foodagent.app.core.model.HotelCandidate
 import com.foodagent.app.core.model.PinnedShop
-import com.foodagent.app.core.model.RestaurantCard
+import com.foodagent.app.core.model.ShopHashUtils
 import com.foodagent.app.core.model.SpatialMarker
 import com.foodagent.app.core.model.SpatialPlan
 import com.foodagent.app.core.model.SpatialRouteLeg
@@ -53,278 +60,164 @@ import com.foodagent.app.ui.theme.AccentAmber
 import com.foodagent.app.ui.theme.AccentAmberSoft
 import com.foodagent.app.ui.theme.AccentBlue
 import com.foodagent.app.ui.theme.AccentBlueSoft
-import com.foodagent.app.ui.theme.AccentGreen
-import com.foodagent.app.ui.theme.AccentGreenSoft
 import com.foodagent.app.ui.theme.AccentOrange
 import com.foodagent.app.ui.theme.AccentOrangeSoft
 import com.foodagent.app.ui.theme.AccentRed
 import com.foodagent.app.ui.theme.AccentRedSoft
-import com.foodagent.app.ui.theme.AccentViolet
-import com.foodagent.app.ui.theme.AccentVioletBorder
-import com.foodagent.app.ui.theme.AccentVioletSoft
-import com.foodagent.app.ui.theme.BorderGray
-import com.foodagent.app.ui.theme.BorderSubtle
-import com.foodagent.app.ui.theme.BrandCharcoal
-import com.foodagent.app.ui.theme.CanvasGray
+import com.foodagent.app.ui.theme.CeladonCanvas
+import com.foodagent.app.ui.theme.CeladonDeepInk
+import com.foodagent.app.ui.theme.CeladonPrimary
+import com.foodagent.app.ui.theme.CeladonSoft
+import com.foodagent.app.ui.theme.CeladonSoftBorder
+import com.foodagent.app.ui.theme.ExternalJumpRequest
+import com.foodagent.app.ui.theme.GlassBorder
+import com.foodagent.app.ui.theme.GlassBorderSubtle
+import com.foodagent.app.ui.theme.GlassMuted
+import com.foodagent.app.ui.theme.GlassSurface
 import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
+import com.foodagent.app.ui.theme.NavigationTarget
 import com.foodagent.app.ui.theme.PureWhite
 import java.util.Locale
 
 /**
- * Figma Screen 04: Multi-source reasoning chain pill + Horizontal swipeable Ctrip hotel carousel
- * + Dynamic closing-time itinerary timeline + AMap route legs + Pluggable Map Slot footer.
+ * Compact Celadon Liquid Glass multi-source provenance strip shown inside the Overview tab.
  */
 @Composable
-fun SpatialItinerarySection(
+fun MultiSourceChainStrip(
     plan: SpatialPlan,
-    restaurants: List<RestaurantCard> = emptyList(),
-    userLocationGcj02: Pair<Double, Double>? = null,
-    pinnedShops: List<PinnedShop> = emptyList(),
-    onRequestUserLocation: () -> Unit = {},
-    onTogglePinMarker: ((SpatialMarker) -> Unit)? = null,
-    mapRenderer: SpatialMapRenderer = WebViewSpatialMapRenderer,
-    onAskFollowUp: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val hasMapMarkers = SpatialMarkerHelper.buildOrderedMarkers(plan, restaurants).isNotEmpty()
-    if (!plan.hasContent && !hasMapMarkers) return
+    val hasHotels = plan.hotelCandidates.isNotEmpty()
+    val commuteCount = plan.matrixCells.size + plan.routes.size
+    if (!hasHotels && commuteCount == 0 && plan.weather == null) return
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        val zoneLabel = plan.hotelCandidates.firstOrNull()?.zone?.takeIf { it.isNotBlank() }
+            ?: plan.weather?.city?.takeIf { it.isNotBlank() }
+            ?: "核心美食圈"
+        SpatialMicroPill(zoneLabel.take(8), CeladonSoft, CeladonPrimary)
+        if (hasHotels) {
+            Text("›", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkMuted)
+            SpatialMicroPill("携程 ${plan.hotelCandidates.size} 家", AccentBlueSoft, AccentBlue)
+        }
+        if (commuteCount > 0) {
+            Text("›", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkMuted)
+            SpatialMicroPill("高德算路 $commuteCount 组", AccentBlueSoft, AccentBlue)
+        }
+        plan.weather?.let { w ->
+            val temp = w.temperatureC?.let { "${it}°C" }.orEmpty()
+            val wStr = listOf(w.weather, temp).filter { it.isNotBlank() }.joinToString(" ")
+            if (wStr.isNotBlank()) {
+                SpatialMicroPill(wStr, GlassSurface, InkSecondary)
+            }
+        }
+    }
+}
+
+/**
+ * Dedicated Hotel Tab Section (vertical Celadon Liquid Glass cards).
+ * Selecting a hotel pins it into Pinboard's origin slot (NEVER fires an unwanted LLM request!).
+ */
+@Composable
+fun HotelsTabSection(
+    hotels: List<HotelCandidate>,
+    matrixCells: List<CommuteCell>,
+    pinnedHotel: PinnedShop?,
+    onRequestPinHotel: (HotelCandidate) -> Unit,
+    onRequestExternalJump: (ExternalJumpRequest) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    if (hotels.isEmpty()) {
+        EmptySubBlockPlaceholder(
+            title = "暂未检索到携程酒店候选",
+            subtitle = "提问包含住宿预算、品牌或区域要求时，Agent 会自动拉取携程房价、开业年份与住客点评。"
+        )
+        return
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
-        // 1. Multi-Source Autonomous Chain Strip (Figma Screen 04 top pill)
-        val hasHotels = plan.hotelCandidates.isNotEmpty()
-        val commuteCount = (plan.matrixCells.size + plan.routes.size)
-        if (hasHotels || commuteCount > 0 || plan.weather != null) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = PureWhite,
-                shadowElevation = 1.dp,
-                tonalElevation = 0.dp,
-                border = BorderStroke(1.dp, BorderGray)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val zoneLabel = plan.hotelCandidates.firstOrNull()?.zone?.takeIf { it.isNotBlank() }
-                        ?: plan.weather?.city?.takeIf { it.isNotBlank() }
-                        ?: "餐饮聚簇区"
-                    MicroPill(zoneLabel.take(8), AccentOrangeSoft, AccentOrange)
-                    if (hasHotels) {
-                        Text("→", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkMuted)
-                        MicroPill("携程房评 ${plan.hotelCandidates.size} 家", AccentVioletSoft, AccentViolet)
-                    }
-                    if (commuteCount > 0) {
-                        Text("→", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkMuted)
-                        MicroPill("高德算路 $commuteCount 组", AccentBlueSoft, AccentBlue)
-                    }
-                    plan.weather?.let { w ->
-                        val temp = w.temperatureC?.let { "${it}°C" }.orEmpty()
-                        val wStr = listOf(w.weather, temp).filter { it.isNotBlank() }.joinToString(" ")
-                        if (wStr.isNotBlank()) {
-                            MicroPill(wStr, CanvasGray, InkSecondary)
-                        }
-                    }
-                }
-            }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "携程核验酒店候选 (${hotels.size})",
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = InkPrimary
+            )
+            Text(
+                text = "选定后存入预选起点，不重复发请求",
+                fontSize = 11.sp,
+                color = InkMuted
+            )
         }
 
-        // 2. Horizontal Swipeable Ctrip Hotel Carousel (Hero #1 + Peeking #2)
-        if (plan.hotelCandidates.isNotEmpty()) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(end = 12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                itemsIndexed(
-                    items = plan.hotelCandidates,
-                    key = { idx, h -> h.hotelId.ifEmpty { "${h.name}_$idx" } }
-                ) { index, hotel ->
-                    val matchedCells = plan.matrixCells.filter { cell ->
-                        cell.originName.contains(hotel.name.take(4)) ||
-                            hotel.name.contains(cell.originName.take(4))
-                    }.ifEmpty { plan.matrixCells }.take(2)
+        hotels.forEachIndexed { index, hotel ->
+            val normHotel = ShopHashUtils.normalizeDedupKey(hotel.name)
+            val isPinned = pinnedHotel != null && (
+                (hotel.hotelId.isNotBlank() && pinnedHotel.id == hotel.hotelId) ||
+                    (normHotel.isNotEmpty() && ShopHashUtils.normalizeDedupKey(pinnedHotel.name) == normHotel)
+                )
+            val matchedCells = matrixCells.filter { cell ->
+                cell.originName.contains(hotel.name.take(4)) ||
+                    hotel.name.contains(cell.originName.take(4))
+            }.ifEmpty { matrixCells }.take(3)
 
-                    HotelCarouselCard(
-                        hotel = hotel,
-                        isPrimaryHero = index == 0,
-                        commuteCells = matchedCells,
-                        onSelectForPlan = {
-                            onAskFollowUp("我准备订「${hotel.name}」，请以这家酒店为起点帮我把早茶、小吃和正餐的出发时间、路程与闭店风险排一下。")
-                        }
+            HotelGlassCard(
+                hotel = hotel,
+                rankIndex = index,
+                isPinned = isPinned,
+                commuteCells = matchedCells,
+                onPinToggle = { onRequestPinHotel(hotel) },
+                onOpenCtrip = {
+                    onRequestExternalJump(
+                        ExternalJumpRequest(
+                            platformLabel = "携程酒店",
+                            targetName = hotel.name,
+                            description = "查看最新实时房态、房型实拍与住客完整评价",
+                            accent = AccentBlue,
+                            onProceed = { ExternalAppLauncher.openCtripHotel(context, hotel.hotelId, hotel.name) }
+                        )
                     )
                 }
-            }
+            )
         }
-
-        // 3. Dynamic Itinerary Timeline Card (with 营业时间 & 防打烊预警)
-        if (plan.timeline.isNotEmpty()) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = PureWhite,
-                shadowElevation = 2.dp,
-                tonalElevation = 0.dp,
-                border = BorderStroke(1.dp, BorderGray)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(13.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = plan.clockDisplay?.let { "动态行程时间轴 · $it" } ?: "动态行程时间轴",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = InkPrimary
-                        )
-                        MicroPill("含营业时间校验", AccentGreenSoft, AccentGreen)
-                    }
-
-                    plan.timeline.forEach { item ->
-                        TimelineNodeCard(item)
-                    }
-                }
-            }
-        }
-
-        // 4. Measured AMap Route Legs Card
-        if (plan.routes.isNotEmpty()) {
-            val context = LocalContext.current
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = PureWhite,
-                shadowElevation = 1.5.dp,
-                tonalElevation = 0.dp,
-                border = BorderStroke(1.dp, BorderGray)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(13.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "高德实测通行路段 (${plan.routes.size})",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = InkPrimary
-                    )
-                    plan.routes.take(6).forEach { leg ->
-                        RouteLegRow(
-                            leg = leg,
-                            onNavigate = {
-                                val destMarker = plan.markers.firstOrNull {
-                                    it.name == leg.destinationName || leg.destinationName.contains(it.name)
-                                }
-                                ExternalAppLauncher.openAmapRoute(
-                                    context = context,
-                                    originName = leg.originName,
-                                    destinationName = leg.destinationName.ifEmpty { leg.label },
-                                    destLat = destMarker?.lat,
-                                    destLng = destMarker?.lng,
-                                    mode = leg.mode
-                                )
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        // 5. Compact Commute Matrix fallback when routes are sparse & hotels empty
-        if (plan.matrixCells.isNotEmpty() && plan.routes.isEmpty() && plan.hotelCandidates.isEmpty()) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = PureWhite,
-                shadowElevation = 1.5.dp,
-                tonalElevation = 0.dp,
-                border = BorderStroke(1.dp, BorderGray)
-            ) {
-                Column(
-                    modifier = Modifier.padding(13.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text("多点通勤实测矩阵", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
-                    plan.matrixCells.take(6).forEach { cell ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(CanvasGray)
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "${cell.originName} ↔ ${cell.destinationName}",
-                                fontSize = 11.5.sp,
-                                color = InkSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "${String.format(Locale.US, "%.1f", cell.distanceKm)}km · ${cell.durationMin}分",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = InkPrimary
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 6. Zero-SDK WebView Spatial Marker Map (ordered pins + user location, no route lines)
-        mapRenderer.Render(
-            plan = plan,
-            restaurants = restaurants,
-            selectedMarkerId = null,
-            userLocationGcj02 = userLocationGcj02,
-            pinnedShops = pinnedShops,
-            onRequestUserLocation = onRequestUserLocation,
-            onTogglePinMarker = onTogglePinMarker,
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }
 
 @Composable
-private fun HotelCarouselCard(
+private fun HotelGlassCard(
     hotel: HotelCandidate,
-    isPrimaryHero: Boolean,
+    rankIndex: Int,
+    isPinned: Boolean,
     commuteCells: List<CommuteCell>,
-    onSelectForPlan: () -> Unit
+    onPinToggle: () -> Unit,
+    onOpenCtrip: () -> Unit
 ) {
-    val context = LocalContext.current
-    val borderStroke = if (isPrimaryHero) {
-        BorderStroke(1.5.dp, AccentVioletBorder)
-    } else {
-        BorderStroke(1.dp, BorderGray)
+    val borderStroke = when {
+        isPinned -> BorderStroke(1.5.dp, CeladonPrimary)
+        rankIndex == 0 -> BorderStroke(1.2.dp, CeladonSoftBorder)
+        else -> BorderStroke(1.dp, GlassBorder)
     }
 
     Surface(
-        modifier = Modifier.width(304.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = PureWhite,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = GlassSurface,
         shadowElevation = 2.dp,
         tonalElevation = 0.dp,
         border = borderStroke
@@ -332,118 +225,142 @@ private fun HotelCarouselCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Top Row: Hotel Room Photo + Title + Price/Budget/Year Badges
+            // Header badges + Price
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Image(
-                    painter = painterResource(R.drawable.img_hotel_modern),
-                    contentDescription = hotel.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .width(84.dp)
-                        .height(68.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                )
-
-                Column(
+                Row(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Text(
-                        text = hotel.name,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = InkPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        lineHeight = 18.sp
+                    Image(
+                        painter = painterResource(R.drawable.img_hotel_modern),
+                        contentDescription = hotel.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .width(74.dp)
+                            .height(64.dp)
+                            .clip(RoundedCornerShape(12.dp))
                     )
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        if (hotel.price != null && hotel.price > 0) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (rankIndex == 0) {
+                                SpatialMicroPill("综合首选", AccentBlueSoft, AccentBlue)
+                            }
+                            if (hotel.withinBudget == true) {
+                                SpatialMicroPill("预算内", CeladonSoft, CeladonPrimary)
+                            }
+                            if (hotel.yearLabel.isNotBlank()) {
+                                SpatialMicroPill(hotel.yearLabel.replace("年", ""), GlassMuted, InkSecondary)
+                            }
+                        }
+
+                        Text(
+                            text = hotel.name,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = InkPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = 19.sp
+                        )
+
+                        val bedLabel = when {
+                            hotel.hasKingBed && hotel.hasTwinBed -> "大床/双床"
+                            hotel.hasKingBed -> "大床"
+                            hotel.hasTwinBed -> "双床"
+                            else -> ""
+                        }
+                        val meta = listOfNotNull(
+                            hotel.rating?.takeIf { it > 0 }?.let { "★ ${String.format(Locale.US, "%.1f", it)}" },
+                            hotel.reviewCount?.takeIf { it > 0 }?.let { "${it} 条点评" },
+                            hotel.brand.takeIf { it.isNotBlank() },
+                            bedLabel.takeIf { it.isNotBlank() }
+                        ).joinToString(" · ")
+                        if (meta.isNotEmpty()) {
                             Text(
-                                text = "¥${hotel.price}/晚",
-                                fontSize = 15.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (hotel.withinBudget == true) AccentGreen else InkPrimary
+                                text = meta,
+                                fontSize = 11.sp,
+                                color = InkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        if (hotel.withinBudget == true) {
-                            MicroPill("预算内", AccentGreenSoft, AccentGreen)
-                        }
-                        if (hotel.yearLabel.isNotBlank()) {
-                            MicroPill(hotel.yearLabel.replace("年", ""), AccentVioletSoft, AccentViolet)
-                        }
                     }
+                }
 
-                    val bedLabel = when {
-                        hotel.hasKingBed && hotel.hasTwinBed -> "大床/双床"
-                        hotel.hasKingBed -> "大床"
-                        hotel.hasTwinBed -> "双床"
-                        else -> ""
-                    }
-                    val meta = listOfNotNull(
-                        hotel.rating?.takeIf { it > 0 }?.let { "★ ${String.format(Locale.US, "%.1f", it)}" },
-                        hotel.brand.takeIf { it.isNotBlank() },
-                        bedLabel.takeIf { it.isNotBlank() }
-                    ).joinToString(" · ")
-                    if (meta.isNotEmpty()) {
+                if (hotel.price != null && hotel.price > 0) {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        modifier = Modifier.padding(start = 8.dp)
+                    ) {
                         Text(
-                            text = meta,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = InkMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = "¥${hotel.price}",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (hotel.withinBudget == true) CeladonPrimary else InkPrimary
                         )
+                        Text("/ 晚", fontSize = 10.sp, color = InkMuted)
                     }
                 }
             }
 
-            // Unified Recessed Review Box (Pros + Caveats)
+            // Zone + Address line
+            val locLine = listOf(hotel.zone, hotel.address).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+            if (locLine.isNotBlank()) {
+                Text(
+                    text = locLine,
+                    fontSize = 11.5.sp,
+                    color = InkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            // Guest Pros + Caveats Recessed Porcelain Box
             if (hotel.reviewPros.isNotEmpty() || hotel.reviewCaveats.isNotEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(CanvasGray)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CeladonCanvas)
+                        .border(1.dp, GlassBorderSubtle, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 11.dp, vertical = 9.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (hotel.reviewPros.isNotEmpty()) {
                         Text(
-                            text = "✓ 住客好评：${hotel.reviewPros.take(2).joinToString("，")}",
-                            fontSize = 11.sp,
+                            text = "✓ 住客好评：${hotel.reviewPros.take(2).joinToString("；")}",
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
-                            color = AccentGreen,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            lineHeight = 16.sp
+                            color = CeladonPrimary,
+                            lineHeight = 16.5.sp
                         )
                     }
                     if (hotel.reviewCaveats.isNotEmpty()) {
                         Text(
-                            text = "! 留意提醒：${hotel.reviewCaveats.take(2).joinToString("，")}",
-                            fontSize = 11.sp,
+                            text = "! 留意提醒：${hotel.reviewCaveats.take(2).joinToString("；")}",
+                            fontSize = 11.5.sp,
                             color = AccentAmber,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            lineHeight = 16.sp
+                            lineHeight = 16.5.sp
                         )
                     }
                 }
             }
 
-            // AMap Measured Commute Pills
+            // AMap Commute Pills
             if (commuteCells.isNotEmpty()) {
                 Row(
                     modifier = Modifier
@@ -452,9 +369,8 @@ private fun HotelCarouselCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     commuteCells.forEach { cell ->
-                        val shortDest = cell.destinationName.take(6)
-                        MicroPill(
-                            text = "→ $shortDest ${String.format(Locale.US, "%.1f", cell.distanceKm)}km·${cell.durationMin}分",
+                        SpatialMicroPill(
+                            text = "→ ${cell.destinationName.take(7)} ${String.format(Locale.US, "%.1f", cell.distanceKm)}km · ${cell.durationMin}分",
                             bg = AccentBlueSoft,
                             fg = AccentBlue
                         )
@@ -462,7 +378,7 @@ private fun HotelCarouselCard(
                 }
             }
 
-            // Dual Action Buttons
+            // Dual Action Buttons: Ctrip Preview + Pin as Origin (NO auto-LLM send!)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -470,28 +386,229 @@ private fun HotelCarouselCard(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(CanvasGray)
-                        .border(1.dp, BorderSubtle, RoundedCornerShape(10.dp))
-                        .clickable {
-                            ExternalAppLauncher.openCtripHotel(context, hotel.hotelId, hotel.name)
-                        }
-                        .padding(vertical = 8.dp),
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(GlassMuted)
+                        .border(1.dp, GlassBorderSubtle, RoundedCornerShape(13.dp))
+                        .clickable(onClick = onOpenCtrip)
+                        .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("携程看房", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = InkPrimary)
+                    Text("携程看房", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
                 }
 
-                Box(
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(BrandCharcoal)
-                        .clickable(onClick = onSelectForPlan)
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
+                        .weight(1.3f)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(if (isPinned) CeladonSoft else CeladonPrimary)
+                        .then(
+                            if (isPinned) Modifier.border(1.dp, CeladonSoftBorder, RoundedCornerShape(13.dp))
+                            else Modifier
+                        )
+                        .clickable(onClick = onPinToggle)
+                        .padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("选定排行程", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                    Icon(
+                        imageVector = if (isPinned) Icons.Outlined.Check else Icons.Outlined.Add,
+                        contentDescription = null,
+                        tint = if (isPinned) CeladonPrimary else PureWhite,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = if (isPinned) "已加入预选起点" else "加入预选起点",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isPinned) CeladonPrimary else PureWhite
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Dedicated Itinerary Tab with 3 focused sub-segments (时间轴 | 高德路段 | 通勤矩阵)
+ * so timeline, turn-by-turn routes, and distance matrix never pile vertically.
+ */
+@Composable
+fun ItineraryTabSection(
+    plan: SpatialPlan?,
+    allMarkers: List<SpatialMarker>,
+    onRequestNavigate: (NavigationTarget) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (plan == null || (plan.timeline.isEmpty() && plan.routes.isEmpty() && plan.matrixCells.isEmpty())) {
+        EmptySubBlockPlaceholder(
+            title = "暂未生成行程与高德算路方案",
+            subtitle = "可在「预选排程车」选好酒店起点与目标门店，一键让 Agent 计算顺路时间轴、高德路段与防打烊提醒。"
+        )
+        return
+    }
+
+    var subTab by remember(plan) {
+        val initial = when {
+            plan.timeline.isNotEmpty() -> 0
+            plan.routes.isNotEmpty() -> 1
+            else -> 2
+        }
+        mutableIntStateOf(initial)
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // 3-Segment Liquid Glass Sub-Tab Switcher
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(GlassMuted)
+                .border(1.dp, GlassBorderSubtle, RoundedCornerShape(14.dp))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            SubSegmentPill(
+                label = "时间轴 (${plan.timeline.size})",
+                active = subTab == 0,
+                modifier = Modifier.weight(1f),
+                onClick = { subTab = 0 }
+            )
+            SubSegmentPill(
+                label = "高德路段 (${plan.routes.size})",
+                active = subTab == 1,
+                modifier = Modifier.weight(1f),
+                onClick = { subTab = 1 }
+            )
+            SubSegmentPill(
+                label = "通勤矩阵 (${plan.matrixCells.size})",
+                active = subTab == 2,
+                modifier = Modifier.weight(1f),
+                onClick = { subTab = 2 }
+            )
+        }
+
+        when (subTab) {
+            0 -> {
+                if (plan.timeline.isEmpty()) {
+                    EmptySubBlockPlaceholder("本轮暂无时间轴节点", "可切换上方「高德路段」或「通勤矩阵」查看实测路程。")
+                } else {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = GlassSurface,
+                        shadowElevation = 1.5.dp,
+                        border = BorderStroke(1.dp, GlassBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = plan.clockDisplay?.let { "动态行程时间轴 · $it" } ?: "动态行程时间轴",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InkPrimary
+                                )
+                                SpatialMicroPill("含营业时间校验", CeladonSoft, CeladonPrimary)
+                            }
+                            plan.timeline.forEach { item ->
+                                TimelineNodeCard(item)
+                            }
+                        }
+                    }
+                }
+            }
+
+            1 -> {
+                if (plan.routes.isEmpty()) {
+                    EmptySubBlockPlaceholder("本轮暂无高德逐段路线", "可切换「通勤矩阵」查看点对点耗时，或在预选车发起顺路排程。")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        plan.routes.forEach { leg ->
+                            RouteLegGlassCard(
+                                leg = leg,
+                                onNavigate = {
+                                    val destMarker = allMarkers.firstOrNull {
+                                        it.name == leg.destinationName || leg.destinationName.contains(it.name)
+                                    }
+                                    onRequestNavigate(
+                                        NavigationTarget(
+                                            name = leg.destinationName.ifEmpty { leg.label },
+                                            address = destMarker?.address.orEmpty(),
+                                            lat = destMarker?.lat,
+                                            lng = destMarker?.lng,
+                                            originName = leg.originName
+                                        )
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                if (plan.matrixCells.isEmpty()) {
+                    EmptySubBlockPlaceholder("本轮暂无多点通勤矩阵", "当同时对比多家酒店与门店距离时，这里会展示完整矩阵。")
+                } else {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = GlassSurface,
+                        shadowElevation = 1.5.dp,
+                        border = BorderStroke(1.dp, GlassBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(
+                                text = "高德多点实测通勤矩阵 (${plan.matrixCells.size} 组)",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = InkPrimary
+                            )
+                            plan.matrixCells.forEach { cell ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(CeladonCanvas)
+                                        .border(1.dp, GlassBorderSubtle, RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 11.dp, vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${cell.originName} ↔ ${cell.destinationName}",
+                                        fontSize = 12.sp,
+                                        color = InkSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = "${String.format(Locale.US, "%.1f", cell.distanceKm)} km · ${cell.durationMin} 分",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = CeladonPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -503,16 +620,17 @@ private fun TimelineNodeCard(item: SpatialTimelineItem) {
     val (dotColor, bgTint, badgeLabel) = when (item.riskLevel.lowercase()) {
         "danger", "high", "error" -> Triple(AccentRed, AccentRedSoft, "防打烊预警")
         "warn", "warning" -> Triple(AccentAmber, AccentAmberSoft, "排队提醒")
-        "ok", "safe" -> Triple(AccentGreen, AccentGreenSoft, "顺畅")
-        else -> Triple(AccentBlue, CanvasGray, "节点")
+        "ok", "safe" -> Triple(CeladonPrimary, CeladonSoft, "顺畅")
+        else -> Triple(AccentBlue, CeladonCanvas, "节点")
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(bgTint)
-            .padding(horizontal = 11.dp, vertical = 9.dp),
+            .border(1.dp, dotColor.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
@@ -536,21 +654,21 @@ private fun TimelineNodeCard(item: SpatialTimelineItem) {
                 )
                 Text(
                     text = item.title,
-                    fontSize = 12.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = InkPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                MicroPill(badgeLabel, PureWhite, dotColor)
+                SpatialMicroPill(badgeLabel, PureWhite, dotColor)
             }
             if (item.detail.isNotBlank()) {
                 Text(
                     text = item.detail,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     color = InkSecondary,
-                    lineHeight = 16.5.sp
+                    lineHeight = 17.5.sp
                 )
             }
         }
@@ -558,79 +676,214 @@ private fun TimelineNodeCard(item: SpatialTimelineItem) {
 }
 
 @Composable
-private fun RouteLegRow(
+private fun RouteLegGlassCard(
     leg: SpatialRouteLeg,
     onNavigate: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(11.dp))
-            .background(CanvasGray)
-            .padding(horizontal = 11.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+    var stepsExpanded by remember { mutableStateOf(false) }
+    val modeLabel = when (leg.mode.lowercase()) {
+        "walk", "walking", "foot" -> "步行"
+        "transit", "bus", "subway" -> "公交地铁"
+        "bike", "bicycling", "ride" -> "骑行"
+        else -> "驾车/打车"
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = GlassSurface,
+        shadowElevation = 1.5.dp,
+        border = BorderStroke(1.dp, GlassBorder)
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            val title = if (leg.originName.isNotBlank() && leg.destinationName.isNotBlank()) {
-                "${leg.originName} → ${leg.destinationName}"
-            } else {
-                leg.label
-            }
-            Text(
-                text = title,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = InkPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            val metaParts = buildList {
-                if (leg.distanceKm > 0) add(String.format(Locale.US, "%.1f km", leg.distanceKm))
-                if (leg.durationMin > 0) add("约 ${leg.durationMin} 分钟")
-                leg.taxiCostYuan?.takeIf { it > 0 }?.let { add("打车约 ¥${it.toInt()}") }
-                leg.walkingDistanceM?.takeIf { it > 0 }?.let { add("步行 ${it}m") }
-            }
-            if (metaParts.isNotEmpty()) {
-                Text(
-                    text = metaParts.joinToString(" · "),
-                    fontSize = 11.sp,
-                    color = InkMuted
-                )
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Row(
+        Column(
             modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(AccentBlueSoft)
-                .clickable(onClick = onNavigate)
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                .fillMaxWidth()
+                .padding(13.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Navigation,
-                contentDescription = null,
-                tint = AccentBlue,
-                modifier = Modifier.size(12.dp)
-            )
-            Text("导航", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = AccentBlue)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    val title = if (leg.originName.isNotBlank() && leg.destinationName.isNotBlank()) {
+                        "${leg.originName} → ${leg.destinationName}"
+                    } else {
+                        leg.label
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SpatialMicroPill(modeLabel, CeladonSoft, CeladonPrimary)
+                        Text(
+                            text = title,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = InkPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
+
+                    val metaParts = buildList {
+                        if (leg.distanceKm > 0) add(String.format(Locale.US, "%.1f km", leg.distanceKm))
+                        if (leg.durationMin > 0) add("约 ${leg.durationMin} 分钟")
+                        leg.taxiCostYuan?.takeIf { it > 0 }?.let { add("打车约 ¥${it.toInt()}") }
+                        leg.walkingDistanceM?.takeIf { it > 0 }?.let { add("步行 ${it}m") }
+                    }
+                    if (metaParts.isNotEmpty()) {
+                        Text(
+                            text = metaParts.joinToString(" · "),
+                            fontSize = 11.5.sp,
+                            color = InkSecondary
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(CeladonPrimary)
+                        .clickable(onClick = onNavigate)
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Navigation,
+                        contentDescription = null,
+                        tint = PureWhite,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text("导航", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                }
+            }
+
+            if (leg.steps.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(CeladonCanvas)
+                        .clickable { stepsExpanded = !stepsExpanded }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (stepsExpanded) "收起分段指引" else "查看 ${leg.steps.size} 步分段路线指引",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = InkSecondary
+                    )
+                    Icon(
+                        imageVector = if (stepsExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = null,
+                        tint = InkMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                AnimatedVisibility(visible = stepsExpanded) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        leg.steps.forEachIndexed { idx, s ->
+                            Text(
+                                text = "${idx + 1}. $s",
+                                fontSize = 11.5.sp,
+                                color = InkSecondary,
+                                lineHeight = 16.5.sp
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun MicroPill(text: String, bg: Color, fg: Color) {
+fun SubSegmentPill(
+    label: String,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(11.dp))
+            .background(if (active) PureWhite else Color.Transparent)
+            .then(
+                if (active) Modifier.border(1.dp, GlassBorder, RoundedCornerShape(11.dp))
+                else Modifier
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = if (active) CeladonDeepInk else InkSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+fun EmptySubBlockPlaceholder(
+    title: String,
+    subtitle: String
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = GlassSurface,
+        border = BorderStroke(1.dp, GlassBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = InkPrimary
+            )
+            Text(
+                text = subtitle,
+                fontSize = 12.sp,
+                color = InkMuted,
+                lineHeight = 18.sp
+            )
+        }
+    }
+}
+
+@Composable
+fun SpatialMicroPill(text: String, bg: Color, fg: Color) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
-            .padding(horizontal = 7.dp, vertical = 3.dp)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text(
             text = text,
-            fontSize = 10.sp,
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = fg,
             maxLines = 1

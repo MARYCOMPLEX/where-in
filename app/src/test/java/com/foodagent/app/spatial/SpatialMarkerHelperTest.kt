@@ -1,6 +1,9 @@
 package com.foodagent.app.spatial
 
+import com.foodagent.app.core.model.ChatMessage
 import com.foodagent.app.core.model.HotelCandidate
+import com.foodagent.app.core.model.MessageRole
+import com.foodagent.app.core.model.PinnedShop
 import com.foodagent.app.core.model.RestaurantCard
 import com.foodagent.app.core.model.SpatialMarker
 import com.foodagent.app.core.model.SpatialPlan
@@ -191,5 +194,83 @@ class SpatialMarkerHelperTest {
         val clipped = SpatialMarkerHelper.shortDisplayName("老街陈大帅黄桥烧饼总店", 9)
         assertFalse("Must not end with dangling punctuation: $clipped", clipped.endsWith("(") || clipped.endsWith("·"))
         assertTrue(clipped.length <= 9)
+    }
+
+    @Test
+    fun buildConversationMarkers_stampsTurnsColorsPrompts_andBuildsPinnedSubsetPreservingTurnMetadata() {
+        val messages = listOf(
+            ChatMessage(id = "u1", role = MessageRole.USER, content = "泰州早茶推荐哪些？", createdAt = 1_000L),
+            ChatMessage(
+                id = "a1",
+                role = MessageRole.ASSISTANT,
+                content = "推荐会宾楼",
+                restaurants = listOf(
+                    RestaurantCard(id = "s1", rank = 1, name = "会宾楼鼓楼店", lat = 32.456, lng = 119.918, tel = "0523-86239888")
+                )
+            ),
+            ChatMessage(id = "u2", role = MessageRole.USER, content = "顺便查泰州老街小吃", createdAt = 2_000L),
+            ChatMessage(
+                id = "a2",
+                role = MessageRole.ASSISTANT,
+                content = "推荐陈大帅烧饼",
+                restaurants = listOf(
+                    RestaurantCard(id = "s2", rank = 1, name = "陈大帅黄桥烧饼", lat = 32.448, lng = 119.921)
+                )
+            ),
+            ChatMessage(id = "u3", role = MessageRole.USER, content = "找200以内华住酒店", createdAt = 3_000L),
+            ChatMessage(
+                id = "a3",
+                role = MessageRole.ASSISTANT,
+                content = "推荐汉庭老街店",
+                spatialPlan = SpatialPlan(
+                    hotelCandidates = listOf(
+                        HotelCandidate(hotelId = "h1", name = "汉庭酒店(泰州老街店)", brand = "华住会", price = 188, lat = 32.452, lng = 119.926)
+                    )
+                )
+            )
+        )
+
+        val bundle = SpatialMarkerHelper.buildConversationMarkers(messages)
+        assertEquals(3, bundle.markers.size)
+        assertEquals(3, bundle.turns.size)
+        assertEquals(listOf(1, 2, 3), bundle.markers.map { it.turnIndex })
+        assertEquals("泰州早茶推荐哪些？", bundle.turns[0].promptText)
+        assertEquals("顺便查泰州老街小吃", bundle.turns[1].promptText)
+        assertEquals("找200以内华住酒店", bundle.turns[2].promptText)
+        assertEquals("#0F8B7D", bundle.turns[0].colorHex)
+        assertEquals("#C46A2B", bundle.turns[1].colorHex)
+        assertEquals("#2E628C", bundle.turns[2].colorHex)
+
+        // Filter to Turn 2 only
+        val turn2Only = SpatialMarkerHelper.filterMarkers(bundle.markers, MapCategoryFilter.ALL, turnFilter = 2)
+        assertEquals(1, turn2Only.size)
+        assertEquals("陈大帅黄桥烧饼", turn2Only.first().name)
+
+        // Pinned subset preserves original turnIndex & turnPrompt, placing hotel first
+        val pinned = listOf(
+            PinnedShop(id = "s1", name = "会宾楼鼓楼店", kind = "restaurant"),
+            PinnedShop(id = "h1", name = "汉庭酒店(泰州老街店)", kind = "hotel", lat = 32.452, lng = 119.926)
+        )
+        val subset = SpatialMarkerHelper.buildPinnedSubsetMarkers(bundle.markers, pinned)
+        assertEquals(2, subset.size)
+        assertEquals("hotel", subset[0].kind)
+        assertEquals(3, subset[0].turnIndex)
+        assertEquals("找200以内华住酒店", subset[0].turnPrompt)
+        assertEquals(1, subset[1].turnIndex)
+
+        // JSON payload carries turnColor & isPinned while staying strictly polyline-free
+        val payload = SpatialMarkerHelper.buildMapStateJson(
+            markers = bundle.markers,
+            selectedId = "s1",
+            userLocationGcj02 = null,
+            interactive = true,
+            pinnedIds = setOf("s1", "h1")
+        )
+        val arr = payload.getJSONArray("markers")
+        assertTrue(arr.getJSONObject(0).getBoolean("isPinned"))
+        assertEquals("#0F8B7D", arr.getJSONObject(0).getString("turnColor"))
+        assertFalse(arr.getJSONObject(1).getBoolean("isPinned"))
+        assertEquals("#C46A2B", arr.getJSONObject(1).getString("turnColor"))
+        assertTrue(arr.getJSONObject(2).getBoolean("isPinned"))
     }
 }

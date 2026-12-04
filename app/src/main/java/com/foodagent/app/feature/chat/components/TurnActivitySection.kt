@@ -41,16 +41,16 @@ import androidx.compose.ui.unit.sp
 import com.foodagent.app.core.model.ToolStep
 import com.foodagent.app.core.model.ToolStepStatus
 import com.foodagent.app.ui.theme.AccentBlue
-import com.foodagent.app.ui.theme.AccentGreen
 import com.foodagent.app.ui.theme.AccentOrange
 import com.foodagent.app.ui.theme.AccentRed
-import com.foodagent.app.ui.theme.AccentViolet
-import com.foodagent.app.ui.theme.BorderGray
-import com.foodagent.app.ui.theme.CanvasGray
+import com.foodagent.app.ui.theme.CeladonCanvas
+import com.foodagent.app.ui.theme.CeladonPrimary
+import com.foodagent.app.ui.theme.GlassBorder
+import com.foodagent.app.ui.theme.GlassBorderSubtle
+import com.foodagent.app.ui.theme.GlassSurface
 import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
-import com.foodagent.app.ui.theme.PureWhite
 import java.util.Locale
 
 @Composable
@@ -66,6 +66,7 @@ fun TurnActivitySection(
         it.status == ToolStepStatus.RUNNING || it.status == ToolStepStatus.SPAWNING
     }
     val completedCount = tools.count { it.status == ToolStepStatus.COMPLETED }
+    val failedCount = tools.count { it.status == ToolStepStatus.FAILED }
 
     val elapsedText = remember(tools, isStreaming) {
         val start = tools.minOfOrNull { it.startedAt } ?: return@remember ""
@@ -78,7 +79,8 @@ fun TurnActivitySection(
         activeStep != null -> activeStep.label
         isStreaming && tools.isEmpty() -> "正在连接 Agent 规划工具路径…"
         isStreaming -> "正在综合核验推理结果…"
-        else -> "已完成 ${tools.size} 步跨源口碑核验$elapsedText"
+        failedCount > 0 -> "已完成 ${tools.size} 步跨源调研（$failedCount 项降级）$elapsedText"
+        else -> "已完成 ${tools.size} 步跨源调研$elapsedText"
     }
 
     val summarySub = remember(tools, isStreaming) {
@@ -90,10 +92,10 @@ fun TurnActivitySection(
                     "xhs" -> "小红书真评"
                     "dianping" -> "大众点评档案"
                     "ctrip" -> "携程房评"
-                    "geo", "web" -> "高德实测路网"
-                    "read" -> "会话语料聚簇"
-                    "candidates", "evidence" -> "交叉去重核验"
-                    "write" -> "决策报告合成"
+                    "geo", "web" -> "高德路网"
+                    "read" -> "会话语料"
+                    "candidates", "evidence" -> "交叉核验"
+                    "write" -> "决策合成"
                     else -> step.label.take(8)
                 }
             }.distinct().take(4).joinToString(" → ")
@@ -103,11 +105,11 @@ fun TurnActivitySection(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = PureWhite,
+        shape = RoundedCornerShape(16.dp),
+        color = GlassSurface,
         shadowElevation = 1.5.dp,
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, BorderGray)
+        border = BorderStroke(1.dp, GlassBorder)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -126,13 +128,13 @@ fun TurnActivitySection(
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
-                            color = AccentBlue
+                            color = CeladonPrimary
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
+                            imageVector = if (failedCount > 0) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle,
                             contentDescription = null,
-                            tint = AccentGreen,
+                            tint = if (failedCount > 0) AccentOrange else CeladonPrimary,
                             modifier = Modifier.size(17.dp)
                         )
                     }
@@ -141,7 +143,7 @@ fun TurnActivitySection(
                         Text(
                             text = summaryTitle,
                             fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = InkPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -171,9 +173,9 @@ fun TurnActivitySection(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(CanvasGray.copy(alpha = 0.55f))
+                        .background(CeladonCanvas.copy(alpha = 0.72f))
                 ) {
-                    HorizontalDivider(color = BorderGray)
+                    HorizontalDivider(color = GlassBorderSubtle)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -193,10 +195,10 @@ fun TurnActivitySection(
 @Composable
 private fun ToolStepRow(step: ToolStep) {
     val kindColor = when (step.kind.lowercase()) {
-        "ctrip" -> AccentViolet
+        "ctrip" -> AccentBlue
         "geo", "web" -> AccentBlue
         "xhs", "dianping" -> AccentOrange
-        "evidence", "candidates" -> AccentGreen
+        "evidence", "candidates" -> CeladonPrimary
         else -> InkSecondary
     }
 
@@ -210,7 +212,7 @@ private fun ToolStepRow(step: ToolStep) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(12.dp),
                         strokeWidth = 1.8.dp,
-                        color = kindColor
+                        color = CeladonPrimary
                     )
                 }
 
@@ -274,7 +276,7 @@ private fun ToolStepRow(step: ToolStep) {
                             modifier = Modifier
                                 .size(5.dp)
                                 .clip(CircleShape)
-                                .background(if (sub.done) AccentGreen else kindColor)
+                                .background(if (sub.done) CeladonPrimary else kindColor)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(

@@ -4,11 +4,11 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Clean stylized compass + cloche dome emblem -->
+    <!-- Celadon Liquid Glass stylized cloche dome + compass needle emblem -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,28c-13.25,0 -24,10.75 -24,24h48c0,-13.25 -10.75,-24 -24,-24zM50,22h8v4h-8zM26,56h56v5H26z" />
+        android:pathData="M54,30c-12.5,0 -22.5,10 -22.5,22.5h45c0,-12.5 -10,-22.5 -22.5,-22.5zM50.5,24.5h7v3.8h-7zM28,56h52v4.6H28z" />
     <path
-        android:fillColor="#F97316"
-        android:pathData="M54,66l8,14l-8,-3.5l-8,3.5z" />
+        android:fillColor="#D9F5F0"
+        android:pathData="M54,64.5l7.5,13.5l-7.5,-3.2l-7.5,3.2z" />
 </vector>
