@@ -142,7 +142,7 @@ fun TurnActivitySection(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = summaryTitle,
-                            fontSize = 12.5.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = InkPrimary,
                             maxLines = 1,
@@ -151,7 +151,7 @@ fun TurnActivitySection(
                         Spacer(Modifier.height(1.dp))
                         Text(
                             text = summarySub,
-                            fontSize = 11.sp,
+                            fontSize = 12.5.sp,
                             color = InkMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -237,7 +237,7 @@ private fun ToolStepRow(step: ToolStep) {
             Spacer(Modifier.width(8.dp))
             Text(
                 text = step.label,
-                fontSize = 12.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = InkPrimary,
                 modifier = Modifier.weight(1f),
@@ -248,7 +248,7 @@ private fun ToolStepRow(step: ToolStep) {
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = step.result,
-                    fontSize = 11.sp,
+                    fontSize = 12.5.sp,
                     color = InkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -259,7 +259,7 @@ private fun ToolStepRow(step: ToolStep) {
         if (step.error != null) {
             Text(
                 text = step.error,
-                fontSize = 11.sp,
+                fontSize = 12.5.sp,
                 color = AccentRed,
                 modifier = Modifier.padding(start = 22.dp)
             )
@@ -281,7 +281,7 @@ private fun ToolStepRow(step: ToolStep) {
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = sub.title,
-                            fontSize = 11.sp,
+                            fontSize = 12.5.sp,
                             color = InkSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis

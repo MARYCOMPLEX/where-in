@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -86,9 +86,12 @@ import com.foodagent.app.ui.theme.GlassSurface
 import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
+import com.foodagent.app.ui.theme.LocalAdaptiveScreenSpec
 import com.foodagent.app.ui.theme.NavigationTarget
 import com.foodagent.app.ui.theme.PureWhite
 import com.foodagent.app.ui.theme.fallbackShopDrawableRes
+import com.foodagent.app.ui.theme.safeBottomDockPadding
+import com.foodagent.app.ui.theme.safeHorizontalEdges
 import java.util.Locale
 
 /**
@@ -133,13 +136,13 @@ fun RestaurantCardsSection(
         ) {
             Text(
                 text = "多源核验候选门店 (${displayed.size})",
-                fontSize = 13.5.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = InkPrimary
             )
             Text(
                 text = "点击查看红黑榜与电话",
-                fontSize = 11.sp,
+                fontSize = 12.5.sp,
                 color = InkMuted
             )
         }
@@ -157,6 +160,7 @@ fun RestaurantCardsSection(
                     val count = if (cat == "全部") restaurants.size else restaurants.count { it.category.trim() == cat }
                     Box(
                         modifier = Modifier
+                            .heightIn(min = 38.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(if (active) CeladonDeepInk else GlassSurface)
                             .border(
@@ -165,11 +169,12 @@ fun RestaurantCardsSection(
                                 RoundedCornerShape(999.dp)
                             )
                             .clickable { selectedCategory = cat }
-                            .padding(horizontal = 11.dp, vertical = 5.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "$cat $count",
-                            fontSize = 11.5.sp,
+                            fontSize = 13.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             color = if (active) PureWhite else InkSecondary
                         )
@@ -178,17 +183,45 @@ fun RestaurantCardsSection(
             }
         }
 
-        displayed.forEach { card ->
-            val normName = ShopHashUtils.normalizeDedupKey(card.name)
-            val isPinned = pinnedShops.any {
-                !it.isHotel && (it.id == card.id || ShopHashUtils.normalizeDedupKey(it.name) == normName)
+        val spec = LocalAdaptiveScreenSpec.current
+        if (spec.gridColumns >= 2 && displayed.size >= 2) {
+            displayed.chunked(2).forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    pair.forEach { card ->
+                        val normName = ShopHashUtils.normalizeDedupKey(card.name)
+                        val isPinned = pinnedShops.any {
+                            !it.isHotel && (it.id == card.id || ShopHashUtils.normalizeDedupKey(it.name) == normName)
+                        }
+                        Box(modifier = Modifier.weight(1f)) {
+                            RestaurantItemCard(
+                                card = card,
+                                isPinned = isPinned,
+                                onTogglePin = { onTogglePin(card) },
+                                onClick = { onInspectShop(card) }
+                            )
+                        }
+                    }
+                    if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
             }
-            RestaurantItemCard(
-                card = card,
-                isPinned = isPinned,
-                onTogglePin = { onTogglePin(card) },
-                onClick = { onInspectShop(card) }
-            )
+        } else {
+            displayed.forEach { card ->
+                val normName = ShopHashUtils.normalizeDedupKey(card.name)
+                val isPinned = pinnedShops.any {
+                    !it.isHotel && (it.id == card.id || ShopHashUtils.normalizeDedupKey(it.name) == normName)
+                }
+                RestaurantItemCard(
+                    card = card,
+                    isPinned = isPinned,
+                    onTogglePin = { onTogglePin(card) },
+                    onClick = { onInspectShop(card) }
+                )
+            }
         }
     }
 }
@@ -251,14 +284,14 @@ private fun RestaurantItemCard(
                         ) {
                             Text(
                                 text = "#${card.rank}",
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = CeladonPrimary
                             )
                         }
                         Text(
                             text = card.name,
-                            fontSize = 14.5.sp,
+                            fontSize = 16.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = InkPrimary,
                             maxLines = 1,
@@ -274,7 +307,7 @@ private fun RestaurantItemCard(
                         if (card.rating != null) {
                             Text(
                                 text = "★ ${String.format(Locale.US, "%.1f", card.rating)}",
-                                fontSize = 12.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = AccentOrange
                             )
@@ -282,7 +315,7 @@ private fun RestaurantItemCard(
                         if (!card.averagePrice.isNullOrBlank()) {
                             Text(
                                 text = "人均 ${card.averagePrice}",
-                                fontSize = 11.5.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = InkSecondary
                             )
@@ -291,7 +324,7 @@ private fun RestaurantItemCard(
                         if (areaText.isNotBlank()) {
                             Text(
                                 text = "· $areaText",
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 color = InkMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -302,7 +335,7 @@ private fun RestaurantItemCard(
                     if (card.openingHours.isNotBlank()) {
                         Text(
                             text = "营业 ${card.openingHours}",
-                            fontSize = 11.sp,
+                            fontSize = 12.5.sp,
                             color = CeladonPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -310,11 +343,11 @@ private fun RestaurantItemCard(
                     } else if (card.oneLiner.isNotBlank()) {
                         Text(
                             text = card.oneLiner,
-                            fontSize = 12.sp,
+                            fontSize = 13.5.sp,
                             color = InkSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            lineHeight = 17.sp
+                            lineHeight = 19.5.sp
                         )
                     }
                 }
@@ -347,7 +380,7 @@ private fun RestaurantItemCard(
                         ) {
                             Text(
                                 text = dish,
-                                fontSize = 10.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = AccentOrange,
                                 maxLines = 1
@@ -379,7 +412,7 @@ private fun RestaurantItemCard(
                         )
                         Text(
                             text = if (isPinned) "已预选" else "预选",
-                            fontSize = 11.5.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (isPinned) PureWhite else InkPrimary
                         )
@@ -406,7 +439,7 @@ private fun RestaurantItemCard(
                     )
                     Text(
                         text = warningText,
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = AccentAmber,
                         maxLines = 1,
@@ -490,7 +523,7 @@ fun EvidenceAndControversySection(
                             ) {
                                 Text(
                                     text = item.topic,
-                                    fontSize = 13.5.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = InkPrimary,
                                     modifier = Modifier.weight(1f)
@@ -504,7 +537,7 @@ fun EvidenceAndControversySection(
                                 DetailPill(statusText, AccentAmberSoft, AccentAmber)
                             }
                             if (item.summary.isNotBlank()) {
-                                Text(item.summary, fontSize = 12.sp, color = InkSecondary, lineHeight = 17.sp)
+                                Text(item.summary, fontSize = 13.5.sp, color = InkSecondary, lineHeight = 19.5.sp)
                             }
                             item.sides.forEachIndexed { idx, side ->
                                 val isPositive = idx == 0 || "推荐" in side.label || "好评" in side.label
@@ -518,15 +551,15 @@ fun EvidenceAndControversySection(
                                 ) {
                                     Text(
                                         text = side.label,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isPositive) CeladonPrimary else AccentAmber
                                     )
                                     Text(
                                         text = side.summary,
-                                        fontSize = 12.sp,
+                                        fontSize = 13.5.sp,
                                         color = InkPrimary,
-                                        lineHeight = 17.sp
+                                        lineHeight = 19.5.sp
                                     )
                                 }
                             }
@@ -570,7 +603,7 @@ fun EvidenceAndControversySection(
                                     )
                                     Text(
                                         text = ev.title,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = InkPrimary,
                                         maxLines = 1,
@@ -585,9 +618,9 @@ fun EvidenceAndControversySection(
                             }
                             Text(
                                 text = "「${ev.excerpt}」",
-                                fontSize = 12.sp,
+                                fontSize = 13.5.sp,
                                 color = InkSecondary,
-                                lineHeight = 18.sp
+                                lineHeight = 21.sp
                             )
                         }
                     }
@@ -626,6 +659,7 @@ fun ShopDetailBottomSheet(
     val positivePct = ((proCount * 3 * 100) / totalWeight).coerceIn(55, 94)
     val caveatPct = 100 - positivePct
 
+    val spec = LocalAdaptiveScreenSpec.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -634,9 +668,9 @@ fun ShopDetailBottomSheet(
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .width(38.dp)
-                    .height(4.dp)
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .width(42.dp)
+                    .height(4.5.dp)
                     .clip(CircleShape)
                     .background(GlassBorder)
             )
@@ -645,10 +679,11 @@ fun ShopDetailBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .safeBottomDockPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .safeHorizontalEdges(spec = spec)
+                .padding(vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Hero Rounded Photo + Floating Rating Pill
             Box(
@@ -679,14 +714,14 @@ fun ShopDetailBottomSheet(
                     if (shop.rating != null) {
                         Text(
                             text = "★ ${String.format(Locale.US, "%.1f", shop.rating)}",
-                            fontSize = 12.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = AccentOrangeBright
                         )
                     }
                     Text(
                         text = "· 多源核验 #${shop.rank}",
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = PureWhite
                     )
@@ -702,7 +737,7 @@ fun ShopDetailBottomSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = shop.name,
-                        fontSize = 19.sp,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = InkPrimary
                     )
@@ -715,7 +750,7 @@ fun ShopDetailBottomSheet(
                     if (subMeta.isNotEmpty()) {
                         Text(
                             text = subMeta,
-                            fontSize = 12.sp,
+                            fontSize = 13.5.sp,
                             color = InkSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -732,7 +767,7 @@ fun ShopDetailBottomSheet(
                 ) {
                     Text(
                         text = if (isPinned) "✓ 已在预选车" else "+ 加入预选车",
-                        fontSize = 11.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (isPinned) PureWhite else CeladonPrimary
                     )
@@ -768,7 +803,7 @@ fun ShopDetailBottomSheet(
                         )
                         Text(
                             text = "联系门店",
-                            fontSize = 11.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = InkPrimary
                         )
@@ -849,12 +884,12 @@ fun ShopDetailBottomSheet(
                 ) {
                     Text(
                         text = "口碑红榜 · 真实食客高频认可",
-                        fontSize = 12.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = CeladonPrimary
                     )
                     displayPros.take(4).forEach { pro ->
-                        Text("• $pro", fontSize = 12.5.sp, color = InkPrimary, lineHeight = 18.sp)
+                        Text("• $pro", fontSize = 14.sp, color = InkPrimary, lineHeight = 21.sp)
                     }
                 }
             }
@@ -871,15 +906,15 @@ fun ShopDetailBottomSheet(
                 ) {
                     Text(
                         text = "审慎避坑 · 去之前需留意",
-                        fontSize = 12.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = AccentAmber
                     )
                     shop.cons.take(4).forEach { con ->
-                        Text("• $con", fontSize = 12.5.sp, color = InkPrimary, lineHeight = 18.sp)
+                        Text("• $con", fontSize = 14.sp, color = InkPrimary, lineHeight = 21.sp)
                     }
                     if (shop.locationNote.isNotBlank()) {
-                        Text("• ${shop.locationNote}", fontSize = 12.5.sp, color = InkPrimary, lineHeight = 18.sp)
+                        Text("• ${shop.locationNote}", fontSize = 14.sp, color = InkPrimary, lineHeight = 21.sp)
                     }
                 }
             }
@@ -899,8 +934,8 @@ fun ShopDetailBottomSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("跨源评论情绪分布", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
-                    Text("$positivePct% 推荐 · $caveatPct% 提醒", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = CeladonPrimary)
+                    Text("跨源评论情绪分布", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                    Text("$positivePct% 推荐 · $caveatPct% 提醒", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CeladonPrimary)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().height(7.dp),
@@ -925,9 +960,9 @@ fun ShopDetailBottomSheet(
                     shopControversies.take(2).forEach { ctr ->
                         Text(
                             text = ctr.sides.joinToString(" ｜ ") { "${it.label}：${it.summary}" },
-                            fontSize = 11.sp,
+                            fontSize = 12.5.sp,
                             color = InkSecondary,
-                            lineHeight = 16.sp
+                            lineHeight = 19.5.sp
                         )
                     }
                 }
@@ -950,7 +985,7 @@ fun ShopDetailBottomSheet(
             ) {
                 Text(
                     text = if (isPinned) "前往预选排程车统筹行程 →" else "加入预选排程车并统筹行程 →",
-                    fontSize = 13.5.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -968,7 +1003,7 @@ private fun DetailPill(text: String, bg: Color, fg: Color) {
             .background(bg)
             .padding(horizontal = 9.dp, vertical = 4.dp)
     ) {
-        Text(text = text, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = fg)
+        Text(text = text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = fg)
     }
 }
 
@@ -999,7 +1034,7 @@ private fun EcosystemActionButton(
         Spacer(Modifier.width(5.dp))
         Text(
             text = label,
-            fontSize = 12.sp,
+            fontSize = 13.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = InkPrimary,
             maxLines = 1

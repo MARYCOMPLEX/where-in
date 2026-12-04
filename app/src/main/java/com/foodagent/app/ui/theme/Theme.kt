@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontLoadingStrategy
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.foodagent.app.R
 import com.foodagent.app.core.model.ShopHashUtils
 import java.util.concurrent.ConcurrentHashMap
@@ -235,21 +236,21 @@ private fun TextStyle.withCeladonFont(): TextStyle = copy(
 )
 
 val CeladonTypography = Typography(
-    displayLarge = defaultTypo.displayLarge.withCeladonFont(),
-    displayMedium = defaultTypo.displayMedium.withCeladonFont(),
-    displaySmall = defaultTypo.displaySmall.withCeladonFont(),
-    headlineLarge = defaultTypo.headlineLarge.withCeladonFont(),
-    headlineMedium = defaultTypo.headlineMedium.withCeladonFont(),
-    headlineSmall = defaultTypo.headlineSmall.withCeladonFont(),
-    titleLarge = defaultTypo.titleLarge.withCeladonFont(),
-    titleMedium = defaultTypo.titleMedium.withCeladonFont(),
-    titleSmall = defaultTypo.titleSmall.withCeladonFont(),
-    bodyLarge = defaultTypo.bodyLarge.withCeladonFont(),
-    bodyMedium = defaultTypo.bodyMedium.withCeladonFont(),
-    bodySmall = defaultTypo.bodySmall.withCeladonFont(),
-    labelLarge = defaultTypo.labelLarge.withCeladonFont(),
-    labelMedium = defaultTypo.labelMedium.withCeladonFont(),
-    labelSmall = defaultTypo.labelSmall.withCeladonFont()
+    displayLarge = defaultTypo.displayLarge.withCeladonFont().copy(fontSize = 32.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold),
+    displayMedium = defaultTypo.displayMedium.withCeladonFont().copy(fontSize = 28.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold),
+    displaySmall = defaultTypo.displaySmall.withCeladonFont().copy(fontSize = 26.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold),
+    headlineLarge = defaultTypo.headlineLarge.withCeladonFont().copy(fontSize = 24.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold),
+    headlineMedium = defaultTypo.headlineMedium.withCeladonFont().copy(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
+    headlineSmall = defaultTypo.headlineSmall.withCeladonFont().copy(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold),
+    titleLarge = defaultTypo.titleLarge.withCeladonFont().copy(fontSize = 19.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold),
+    titleMedium = defaultTypo.titleMedium.withCeladonFont().copy(fontSize = 17.5.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold),
+    titleSmall = defaultTypo.titleSmall.withCeladonFont().copy(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold),
+    bodyLarge = defaultTypo.bodyLarge.withCeladonFont().copy(fontSize = 15.5.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal),
+    bodyMedium = defaultTypo.bodyMedium.withCeladonFont().copy(fontSize = 15.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal),
+    bodySmall = defaultTypo.bodySmall.withCeladonFont().copy(fontSize = 14.sp, lineHeight = 21.sp, fontWeight = FontWeight.Normal),
+    labelLarge = defaultTypo.labelLarge.withCeladonFont().copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
+    labelMedium = defaultTypo.labelMedium.withCeladonFont().copy(fontSize = 13.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium),
+    labelSmall = defaultTypo.labelSmall.withCeladonFont().copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
 )
 
 private val FoodAgentLightColors = lightColorScheme(
@@ -273,11 +274,13 @@ private val FoodAgentLightColors = lightColorScheme(
 
 @Composable
 fun FoodAgentTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = FoodAgentLightColors,
-        typography = CeladonTypography,
-        content = content
-    )
+    ProvideAdaptiveScreenSpec {
+        MaterialTheme(
+            colorScheme = FoodAgentLightColors,
+            typography = CeladonTypography,
+            content = content
+        )
+    }
 }
 
 /**

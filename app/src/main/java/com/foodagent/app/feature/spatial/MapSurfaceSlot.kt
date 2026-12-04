@@ -28,10 +28,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -109,6 +107,10 @@ import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
 import com.foodagent.app.ui.theme.NavigationTarget
 import com.foodagent.app.ui.theme.PureWhite
+import com.foodagent.app.ui.theme.LocalAdaptiveScreenSpec
+import com.foodagent.app.ui.theme.safeBottomDockPadding
+import com.foodagent.app.ui.theme.safeHorizontalEdges
+import com.foodagent.app.ui.theme.safeTopBarPadding
 import com.foodagent.app.ui.theme.turnColorForIndex
 import com.foodagent.app.ui.theme.turnSoftColorForIndex
 import org.json.JSONObject
@@ -324,6 +326,7 @@ fun DualModeMapExplorerDialog(
                 modifier = Modifier.fillMaxSize()
             )
 
+            val mapSpec = LocalAdaptiveScreenSpec.current
             // 2. Top Liquid Glass Navigation + Scope Switcher + Legend & Category Filter
             // Higher zIndex guarantees expanded「图例详情」popover always floats cleanly ABOVE right-side +/- buttons!
             Column(
@@ -331,8 +334,9 @@ fun DualModeMapExplorerDialog(
                     .align(Alignment.TopCenter)
                     .zIndex(4f)
                     .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .safeTopBarPadding()
+                    .safeHorizontalEdges(spec = mapSpec)
+                    .padding(vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // Row 1: Back Pill | Scope Switch (对话全部 N / 我的预选 M) | Weather Badge
@@ -362,7 +366,7 @@ fun DualModeMapExplorerDialog(
                             )
                             Text(
                                 text = backLabel,
-                                fontSize = 12.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = InkPrimary,
                                 maxLines = 1
@@ -426,7 +430,7 @@ fun DualModeMapExplorerDialog(
                                 )
                                 Text(
                                     text = tempStr,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = InkPrimary
                                 )
@@ -479,7 +483,7 @@ fun DualModeMapExplorerDialog(
                             }
                             Text(
                                 text = legendLabel,
-                                fontSize = 11.5.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = InkPrimary
                             )
@@ -556,13 +560,13 @@ fun DualModeMapExplorerDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "对话轮次分色图例",
-                                        fontSize = 13.5.sp,
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = InkPrimary
                                     )
                                     Text(
                                         text = "点轮次行筛选点位，点「!」看对应用户原话",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.5.sp,
                                         color = InkMuted
                                     )
                                 }
@@ -581,7 +585,7 @@ fun DualModeMapExplorerDialog(
                                                 }
                                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                                         ) {
-                                            Text("看全部", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
+                                            Text("看全部", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
                                         }
                                     }
                                     Box(
@@ -591,7 +595,7 @@ fun DualModeMapExplorerDialog(
                                             .clickable { legendExpanded = false }
                                             .padding(horizontal = 9.dp, vertical = 4.dp)
                                     ) {
-                                        Text("收起", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = InkSecondary)
+                                        Text("收起", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = InkSecondary)
                                     }
                                 }
                             }
@@ -645,7 +649,7 @@ fun DualModeMapExplorerDialog(
                                             )
                                             Text(
                                                 text = rowTitle,
-                                                fontSize = 13.sp,
+                                                fontSize = 14.5.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = InkPrimary,
                                                 maxLines = 1,
@@ -660,7 +664,7 @@ fun DualModeMapExplorerDialog(
                                             ) {
                                                 Text(
                                                     text = "${turn.markerCount} 处",
-                                                    fontSize = 10.5.sp,
+                                                    fontSize = 12.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = tColor
                                                 )
@@ -687,7 +691,7 @@ fun DualModeMapExplorerDialog(
                                         ) {
                                             Text(
                                                 text = "!",
-                                                fontSize = 13.sp,
+                                                fontSize = 14.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (isTipOpen) PureWhite else InkSecondary
                                             )
@@ -720,13 +724,13 @@ fun DualModeMapExplorerDialog(
                                                 }
                                                 Text(
                                                     text = tipTitle,
-                                                    fontSize = 11.sp,
+                                                    fontSize = 12.5.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = tColor
                                                 )
                                                 Text(
                                                     text = "关闭",
-                                                    fontSize = 11.sp,
+                                                    fontSize = 12.5.sp,
                                                     fontWeight = FontWeight.Medium,
                                                     color = InkMuted,
                                                     modifier = Modifier.clickable { activeTipTurnIndex = null }
@@ -735,9 +739,9 @@ fun DualModeMapExplorerDialog(
 
                                             Text(
                                                 text = "「${turn.promptText}」",
-                                                fontSize = 12.sp,
+                                                fontSize = 13.5.sp,
                                                 color = InkPrimary,
-                                                lineHeight = 18.sp
+                                                lineHeight = 21.sp
                                             )
 
                                             Row(
@@ -747,7 +751,7 @@ fun DualModeMapExplorerDialog(
                                             ) {
                                                 Text(
                                                     text = "只看本轮 ${turn.markerCount} 处点位 →",
-                                                    fontSize = 11.5.sp,
+                                                    fontSize = 13.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = tColor,
                                                     modifier = Modifier.clickable {
@@ -770,7 +774,7 @@ fun DualModeMapExplorerDialog(
                                                     ) {
                                                         Text(
                                                             text = "回对话查看",
-                                                            fontSize = 11.sp,
+                                                            fontSize = 12.5.sp,
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = InkPrimary
                                                         )
@@ -799,9 +803,9 @@ fun DualModeMapExplorerDialog(
                                             .clip(CircleShape)
                                             .background(AppleGpsBlue)
                                     )
-                                    Text("我的位置 (实时 GPS)", fontSize = 11.sp, color = InkSecondary)
+                                    Text("我的位置 (实时 GPS)", fontSize = 12.5.sp, color = InkSecondary)
                                 }
-                                Text("★ 已加入预选车", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = InkSecondary)
+                                Text("★ 已加入预选车", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = InkSecondary)
                             }
                         }
                     }
@@ -813,8 +817,9 @@ fun DualModeMapExplorerDialog(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .safeBottomDockPadding()
+                    .safeHorizontalEdges(spec = mapSpec)
+                    .padding(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Floating Right-Side Map Controls (+, -, FitAll, GPS, Pinboard)
@@ -832,16 +837,16 @@ fun DualModeMapExplorerDialog(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(44.dp)
                                     .clickable { zoomInNonce += 1 },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Outlined.Add, contentDescription = "放大", tint = InkPrimary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Add, contentDescription = "放大", tint = InkPrimary, modifier = Modifier.size(20.dp))
                             }
-                            HorizontalDivider(color = GlassBorderSubtle, modifier = Modifier.width(24.dp))
+                            HorizontalDivider(color = GlassBorderSubtle, modifier = Modifier.width(26.dp))
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(44.dp)
                                     .clickable { zoomOutNonce += 1 },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -894,7 +899,7 @@ fun DualModeMapExplorerDialog(
                             ) {
                                 Text(
                                     text = pinnedShops.size.toString(),
-                                    fontSize = 9.5.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = PureWhite,
                                     style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
@@ -992,7 +997,7 @@ fun DualModeMapExplorerDialog(
                                 )
                                 Text(
                                     text = "${selectedIndex + 1} / ${visibleMarkers.size} · $scopeTag · 左右滑切点",
-                                    fontSize = 11.sp,
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = InkMuted
                                 )
@@ -1051,7 +1056,7 @@ fun DualModeMapExplorerDialog(
                                         ) {
                                             Text(
                                                 text = originText,
-                                                fontSize = 10.5.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = turnColor,
                                                 maxLines = 1
@@ -1065,7 +1070,7 @@ fun DualModeMapExplorerDialog(
                                             ) {
                                                 Text(
                                                     text = "!",
-                                                    fontSize = 9.sp,
+                                                    fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = turnColor,
                                                     style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
@@ -1075,7 +1080,7 @@ fun DualModeMapExplorerDialog(
                                         if (distLabel != null) {
                                             Text(
                                                 text = distLabel,
-                                                fontSize = 11.sp,
+                                                fontSize = 12.5.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 color = InkMuted,
                                                 maxLines = 1
@@ -1085,7 +1090,7 @@ fun DualModeMapExplorerDialog(
 
                                     Text(
                                         text = selectedMarker.name,
-                                        fontSize = 15.5.sp,
+                                        fontSize = 17.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = InkPrimary,
                                         maxLines = 1,
@@ -1098,7 +1103,7 @@ fun DualModeMapExplorerDialog(
                                         .ifBlank { "高德核验坐标" }
                                     Text(
                                         text = metaSub,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 13.sp,
                                         color = InkMuted,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -1114,7 +1119,7 @@ fun DualModeMapExplorerDialog(
                                     selectedMarker.rating?.let { r ->
                                         Text(
                                             text = String.format(Locale.US, "%.1f 分", r),
-                                            fontSize = 14.5.sp,
+                                            fontSize = 16.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = InkPrimary
                                         )
@@ -1122,7 +1127,7 @@ fun DualModeMapExplorerDialog(
                                     if (selectedMarker.price.isNotBlank()) {
                                         Text(
                                             text = selectedMarker.price,
-                                            fontSize = 12.sp,
+                                            fontSize = 13.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = CeladonPrimary
                                         )
@@ -1159,7 +1164,7 @@ fun DualModeMapExplorerDialog(
                                     Spacer(Modifier.width(4.dp))
                                     Text(
                                         text = if (isPinned) "已预选" else "加入预选",
-                                        fontSize = 12.sp,
+                                        fontSize = 13.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (isPinned) CeladonPrimary else InkPrimary
                                     )
@@ -1177,7 +1182,7 @@ fun DualModeMapExplorerDialog(
                                 ) {
                                     Text(
                                         text = if (SpatialMarkerHelper.normalizeKind(selectedMarker.kind) == "hotel") "酒店档案" else "门店详情",
-                                        fontSize = 12.sp,
+                                        fontSize = 13.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = InkPrimary
                                     )
@@ -1211,7 +1216,7 @@ fun DualModeMapExplorerDialog(
                                     Spacer(Modifier.width(4.dp))
                                     Text(
                                         text = "导航",
-                                        fontSize = 12.sp,
+                                        fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = PureWhite
                                     )
@@ -1237,12 +1242,12 @@ fun DualModeMapExplorerDialog(
                         ) {
                             Text(
                                 text = "当前筛选条件下暂无带坐标的点位",
-                                fontSize = 12.5.sp,
+                                fontSize = 14.sp,
                                 color = InkSecondary
                             )
                             Text(
                                 text = "重置筛选",
-                                fontSize = 12.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = CeladonPrimary,
                                 modifier = Modifier.clickable {
@@ -1275,7 +1280,7 @@ private fun ScopeTabPill(
     ) {
         Text(
             text = label,
-            fontSize = 11.5.sp,
+            fontSize = 13.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             color = when {
                 active -> PureWhite
@@ -1302,7 +1307,7 @@ private fun CategoryChipPill(
     ) {
         Text(
             text = label,
-            fontSize = 11.sp,
+            fontSize = 12.5.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             color = if (active) PureWhite else InkSecondary,
             maxLines = 1
@@ -1380,8 +1385,8 @@ private fun SequenceSpotChip(
             Text(
                 text = label,
                 style = TextStyle(
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
+                    fontSize = 13.5.sp,
+                    lineHeight = 18.sp,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (isSelected) PureWhite else InkPrimary,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)

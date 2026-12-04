@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -86,6 +87,10 @@ import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
 import com.foodagent.app.ui.theme.PureWhite
+import com.foodagent.app.ui.theme.LocalAdaptiveScreenSpec
+import com.foodagent.app.ui.theme.safeBottomDockPadding
+import com.foodagent.app.ui.theme.safeHorizontalEdges
+import com.foodagent.app.ui.theme.safeTopBarPadding
 
 /**
  * Celadon Liquid Glass QR Code Login Modal for Xiaohongshu & Dianping.
@@ -126,13 +131,16 @@ fun PlatformQrLoginModal(
         return
     }
 
+    val qrSpec = LocalAdaptiveScreenSpec.current
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .safeHorizontalEdges(spec = qrSpec)
                 .clip(RoundedCornerShape(26.dp)),
             shape = RoundedCornerShape(26.dp),
             color = PureWhite.copy(alpha = 0.98f),
@@ -174,13 +182,13 @@ fun PlatformQrLoginModal(
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
                                 text = "${session.platformLabel} 扫码登录",
-                                fontSize = 16.sp,
+                                fontSize = 17.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = InkPrimary
                             )
                             Text(
                                 text = "PC 桌面通道 · 后台持久保活 · 零上传",
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 color = InkMuted
                             )
                         }
@@ -245,10 +253,10 @@ fun PlatformQrLoginModal(
                                     )
                                     Text(
                                         text = "正在获取 PC 桌面二维码…\n约需 2~5 秒",
-                                        fontSize = 12.sp,
+                                        fontSize = 13.5.sp,
                                         color = InkSecondary,
                                         textAlign = TextAlign.Center,
-                                        lineHeight = 17.sp
+                                        lineHeight = 19.5.sp
                                     )
                                 }
                             }
@@ -274,13 +282,13 @@ fun PlatformQrLoginModal(
                                     }
                                     Text(
                                         text = "授权登录成功",
-                                        fontSize = 15.sp,
+                                        fontSize = 16.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = CeladonPrimary
                                     )
                                     Text(
                                         text = "已同步并持久化本机登录态",
-                                        fontSize = 11.5.sp,
+                                        fontSize = 13.sp,
                                         color = InkSecondary
                                     )
                                 }
@@ -299,16 +307,16 @@ fun PlatformQrLoginModal(
                                     )
                                     Text(
                                         text = "需要手动安全验证",
-                                        fontSize = 14.sp,
+                                        fontSize = 15.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = InkPrimary
                                     )
                                     Text(
                                         text = "请点击下方按钮弹出验证窗口完成验证，完成后将自动保存状态",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.5.sp,
                                         color = InkSecondary,
                                         textAlign = TextAlign.Center,
-                                        lineHeight = 15.5.sp
+                                        lineHeight = 18.sp
                                     )
                                 }
                             }
@@ -326,7 +334,7 @@ fun PlatformQrLoginModal(
                                     )
                                     Text(
                                         text = "二维码获取失败",
-                                        fontSize = 13.5.sp,
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = AccentRed
                                     )
@@ -341,7 +349,7 @@ fun PlatformQrLoginModal(
                                     ) {
                                         Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("重新获取", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("重新获取", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
@@ -375,11 +383,11 @@ fun PlatformQrLoginModal(
                                             )
                                             Text(
                                                 text = "已扫码\n请在手机确认登录",
-                                                fontSize = 13.sp,
+                                                fontSize = 14.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = CeladonPrimary,
                                                 textAlign = TextAlign.Center,
-                                                lineHeight = 18.sp
+                                                lineHeight = 21.sp
                                             )
                                         }
                                     }
@@ -396,7 +404,7 @@ fun PlatformQrLoginModal(
                                         ) {
                                             Text(
                                                 text = "二维码已失效",
-                                                fontSize = 13.sp,
+                                                fontSize = 14.5.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = InkSecondary
                                             )
@@ -411,7 +419,7 @@ fun PlatformQrLoginModal(
                                             ) {
                                                 Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(15.dp))
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("点击刷新", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                Text("点击刷新", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -429,11 +437,11 @@ fun PlatformQrLoginModal(
                 ) {
                     Text(
                         text = session.statusMessage,
-                        fontSize = 12.sp,
+                        fontSize = 13.5.sp,
                         color = if (session.step == QrLoginStep.SUCCESS) CeladonPrimary else InkSecondary,
                         fontWeight = if (session.step == QrLoginStep.SUCCESS) FontWeight.SemiBold else FontWeight.Normal,
                         textAlign = TextAlign.Center,
-                        lineHeight = 17.sp
+                        lineHeight = 19.5.sp
                     )
                     if (session.step == QrLoginStep.READY || session.step == QrLoginStep.SCANNED) {
                         Box(
@@ -445,7 +453,7 @@ fun PlatformQrLoginModal(
                         ) {
                             Text(
                                 text = "二维码有效倒计时 ${session.remainingSeconds} 秒 · 扫码后自动同步",
-                                fontSize = 10.5.sp,
+                                fontSize = 12.sp,
                                 color = InkMuted
                             )
                         }
@@ -463,10 +471,10 @@ fun PlatformQrLoginModal(
                     ) {
                         Text(
                             text = savedMsg,
-                            fontSize = 11.5.sp,
+                            fontSize = 13.sp,
                             color = CeladonPrimary,
                             fontWeight = FontWeight.Medium,
-                            lineHeight = 16.sp
+                            lineHeight = 19.5.sp
                         )
                     }
                 }
@@ -485,7 +493,7 @@ fun PlatformQrLoginModal(
                     ) {
                         Text(
                             text = "安全验证链接（Challenge URL）",
-                            fontSize = 12.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = InkPrimary
                         )
@@ -501,7 +509,7 @@ fun PlatformQrLoginModal(
                             ) {
                                 Text(
                                     text = verifyUrl,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace,
                                     color = InkSecondary,
                                     maxLines = 2,
@@ -523,14 +531,14 @@ fun PlatformQrLoginModal(
                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
                                         Icon(Icons.Outlined.ContentCopy, null, tint = CeladonPrimary, modifier = Modifier.size(12.dp))
-                                        Text("复制", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
+                                        Text("复制", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
                                     }
                                 }
                             }
                         }
                         FilledTonalButton(
                             onClick = onOpenVerificationWebView,
-                            modifier = Modifier.fillMaxWidth().height(42.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
                             shape = RoundedCornerShape(13.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = CeladonPrimary,
@@ -539,7 +547,7 @@ fun PlatformQrLoginModal(
                         ) {
                             Icon(Icons.Outlined.Language, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("打开验证窗口去验证", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text("打开验证窗口去验证", fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -552,7 +560,7 @@ fun PlatformQrLoginModal(
                     ) {
                         FilledTonalButton(
                             onClick = onSaveQrToGallery,
-                            modifier = Modifier.weight(1f).height(42.dp),
+                            modifier = Modifier.weight(1f).height(46.dp),
                             shape = RoundedCornerShape(13.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
@@ -562,11 +570,11 @@ fun PlatformQrLoginModal(
                         ) {
                             Icon(Icons.Outlined.Download, null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("保存二维码", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("保存二维码", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = onOpenPlatformApp,
-                            modifier = Modifier.weight(1f).height(42.dp),
+                            modifier = Modifier.weight(1f).height(46.dp),
                             shape = RoundedCornerShape(13.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp)
                         ) {
@@ -574,7 +582,7 @@ fun PlatformQrLoginModal(
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 text = "打开${session.platformLabel}",
-                                fontSize = 12.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = InkPrimary,
                                 maxLines = 1
@@ -599,7 +607,7 @@ fun PlatformQrLoginModal(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(Icons.Outlined.Refresh, null, tint = InkSecondary, modifier = Modifier.size(14.dp))
-                            Text("刷新二维码", fontSize = 11.5.sp, color = InkSecondary, fontWeight = FontWeight.Medium)
+                            Text("刷新二维码", fontSize = 13.sp, color = InkSecondary, fontWeight = FontWeight.Medium)
                         }
 
                         if (session.activeWebView != null) {
@@ -616,7 +624,7 @@ fun PlatformQrLoginModal(
                                 Icon(Icons.Outlined.Language, null, tint = CeladonPrimary, modifier = Modifier.size(14.dp))
                                 Text(
                                     text = "弹出验证 / 网页窗",
-                                    fontSize = 11.5.sp,
+                                    fontSize = 13.sp,
                                     color = CeladonPrimary,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -643,9 +651,9 @@ fun PlatformQrLoginModal(
                     )
                     Text(
                         text = "登录凭证仅存于本机 WebView 沙箱并自动持久化，绝不离开手机或发送给模型。",
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         color = InkMuted,
-                        lineHeight = 14.5.sp
+                        lineHeight = 18.sp
                     )
                 }
             }
@@ -680,6 +688,7 @@ fun InteractiveVerificationWebViewDialog(
         }
     }
 
+    val dlgSpec = LocalAdaptiveScreenSpec.current
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -689,8 +698,11 @@ fun InteractiveVerificationWebViewDialog(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.96f)
-                .fillMaxHeight(0.88f)
+                .fillMaxWidth()
+                .fillMaxHeight(0.90f)
+                .safeTopBarPadding()
+                .safeBottomDockPadding()
+                .safeHorizontalEdges(spec = dlgSpec)
                 .clip(RoundedCornerShape(24.dp)),
             shape = RoundedCornerShape(24.dp),
             color = PureWhite,
@@ -722,7 +734,7 @@ fun InteractiveVerificationWebViewDialog(
                         ) {
                             Text(
                                 text = "$platformLabel · 验证窗口",
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = PureWhite
                             )
@@ -735,7 +747,7 @@ fun InteractiveVerificationWebViewDialog(
                         ) {
                             Text(
                                 text = if (bridgeIsolated) "验证域隔离" else "同实例保活",
-                                fontSize = 10.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (bridgeIsolated) AccentAmber else CeladonPrimary
                             )
@@ -754,7 +766,7 @@ fun InteractiveVerificationWebViewDialog(
 
                 Text(
                     text = reason.ifBlank { subtitle },
-                    fontSize = 12.sp,
+                    fontSize = 13.5.sp,
                     color = InkSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -773,7 +785,7 @@ fun InteractiveVerificationWebViewDialog(
                 ) {
                     Text(
                         text = currentUrl.ifBlank { "正在加载验证链接…" },
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace,
                         color = InkSecondary,
                         maxLines = 1,
@@ -791,7 +803,7 @@ fun InteractiveVerificationWebViewDialog(
                                 }
                                 .padding(horizontal = 7.dp, vertical = 3.dp)
                         ) {
-                            Text("复制", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
+                            Text("复制", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
                         }
                     }
                     Box(
@@ -800,7 +812,7 @@ fun InteractiveVerificationWebViewDialog(
                             .background(AccentBlueSoft)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Text("支持双指缩放", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = AccentBlue)
+                        Text("支持双指缩放", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = AccentBlue)
                     }
                 }
 
@@ -854,7 +866,7 @@ fun InteractiveVerificationWebViewDialog(
                         shape = RoundedCornerShape(13.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        Text(cancelActionText, fontSize = 12.sp, color = InkSecondary, fontWeight = FontWeight.SemiBold)
+                        Text(cancelActionText, fontSize = 13.5.sp, color = InkSecondary, fontWeight = FontWeight.SemiBold)
                     }
                     FilledTonalButton(
                         onClick = onPrimaryAction,
@@ -866,7 +878,7 @@ fun InteractiveVerificationWebViewDialog(
                         ),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        Text(primaryActionText, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(primaryActionText, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }
@@ -891,7 +903,7 @@ private fun QrStepIndicatorRow(activeIndex: Int) {
             val isCurrent = idx == activeIndex
             Text(
                 text = label,
-                fontSize = 11.sp,
+                fontSize = 12.5.sp,
                 fontWeight = if (isCurrent) FontWeight.Bold else if (reached) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (reached) CeladonPrimary else InkMuted
             )

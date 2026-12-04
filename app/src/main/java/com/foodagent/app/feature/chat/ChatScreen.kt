@@ -24,11 +24,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -148,10 +146,15 @@ import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
 import com.foodagent.app.ui.theme.LiquidGlassConfirmDialog
 import com.foodagent.app.ui.theme.LiquidGlassUndoBar
+import com.foodagent.app.ui.theme.LocalAdaptiveScreenSpec
 import com.foodagent.app.ui.theme.NavigationActionSheet
 import com.foodagent.app.ui.theme.NavigationTarget
 import com.foodagent.app.ui.theme.PhoneDialActionSheet
 import com.foodagent.app.ui.theme.PureWhite
+import com.foodagent.app.ui.theme.ScreenSizeTier
+import com.foodagent.app.ui.theme.safeBottomDockPadding
+import com.foodagent.app.ui.theme.safeHorizontalEdges
+import com.foodagent.app.ui.theme.safeTopBarPadding
 import com.foodagent.app.ui.theme.turnColorForIndex
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -354,11 +357,13 @@ fun ChatScreen(viewModel: ChatViewModel) {
         modelStatusSubtext
     }
 
+    val screenSpec = LocalAdaptiveScreenSpec.current
     val canvasGradient = remember {
         Brush.verticalGradient(listOf(CeladonCanvasTop, CeladonCanvas, CeladonCanvasBottom))
     }
 
     val mainContent: @Composable (Boolean) -> Unit = { isWideLayout ->
+        val isCenteredWide = isWideLayout || screenSpec.tier == ScreenSizeTier.MEDIUM
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
@@ -392,7 +397,7 @@ fun ChatScreen(viewModel: ChatViewModel) {
                     if (uiState.isViewingArchivedSession) {
                         ArchivedReadOnlyFooter(
                             onRestoreNow = { viewModel.restoreSession(uiState.activeSessionId, selectAfterRestore = true) },
-                            modifier = if (isWideLayout) Modifier.widthIn(max = 640.dp) else Modifier.fillMaxWidth()
+                            modifier = if (isCenteredWide) Modifier.widthIn(max = 680.dp) else Modifier.fillMaxWidth()
                         )
                     } else {
                         ComposerBar(
@@ -419,7 +424,7 @@ fun ChatScreen(viewModel: ChatViewModel) {
                                 }
                             },
                             onStop = { viewModel.stopStreaming() },
-                            modifier = if (isWideLayout) Modifier.widthIn(max = 640.dp) else Modifier.fillMaxWidth()
+                            modifier = if (isCenteredWide) Modifier.widthIn(max = 680.dp) else Modifier.fillMaxWidth()
                         )
                     }
                 }
@@ -432,8 +437,8 @@ fun ChatScreen(viewModel: ChatViewModel) {
                     .padding(innerPadding),
                 contentAlignment = Alignment.TopCenter
             ) {
-                val columnMod = if (isWideLayout) {
-                    Modifier.widthIn(max = 640.dp).fillMaxHeight()
+                val columnMod = if (isCenteredWide) {
+                    Modifier.widthIn(max = 720.dp).fillMaxHeight()
                 } else {
                     Modifier.fillMaxSize()
                 }
@@ -446,34 +451,36 @@ fun ChatScreen(viewModel: ChatViewModel) {
                                 .fillMaxWidth()
                                 .background(AccentAmberSoft)
                                 .border(1.dp, AccentAmber.copy(alpha = 0.22f))
-                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                                .safeHorizontalEdges(spec = screenSpec)
+                                .padding(vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Outlined.Archive, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Outlined.Archive, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(18.dp))
                                 Text(
                                     text = "已归档会话 · 只读预览",
-                                    fontSize = 12.5.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = AccentAmber
                                 )
                             }
                             Row(
                                 modifier = Modifier
+                                    .heightIn(min = 36.dp)
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(CeladonPrimary)
                                     .clickable { viewModel.restoreSession(uiState.activeSessionId, selectAfterRestore = true) }
-                                    .padding(horizontal = 11.dp, vertical = 5.dp),
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Icon(Icons.Outlined.Restore, contentDescription = null, tint = PureWhite, modifier = Modifier.size(13.dp))
-                                Text("立即恢复", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                                Icon(Icons.Outlined.Restore, contentDescription = null, tint = PureWhite, modifier = Modifier.size(15.dp))
+                                Text("立即恢复", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PureWhite)
                             }
                         }
                     }
@@ -485,45 +492,49 @@ fun ChatScreen(viewModel: ChatViewModel) {
                                 .fillMaxWidth()
                                 .background(CeladonSoft.copy(alpha = 0.85f))
                                 .border(0.8.dp, CeladonPrimary.copy(alpha = 0.25f))
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                                .safeHorizontalEdges(spec = screenSpec)
+                                .padding(vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .clickable { openSettingsAt(5) }
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(7.dp)
+                                        .size(8.dp)
                                         .clip(CircleShape)
                                         .background(CeladonPrimary)
                                 )
                                 Text(
                                     text = "DEBUG 详细日志录制中 · 自动脱敏",
-                                    fontSize = 11.5.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = CeladonPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Box(
                                     modifier = Modifier
+                                        .heightIn(min = 34.dp)
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(PureWhite)
                                         .border(1.dp, CeladonPrimary.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
                                         .clickable { openSettingsAt(5) }
-                                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text("管理", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
+                                    Text("管理", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
                                 }
                                 Box(
                                     modifier = Modifier
+                                        .heightIn(min = 34.dp)
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(CeladonPrimary)
                                         .clickable {
@@ -531,9 +542,10 @@ fun ChatScreen(viewModel: ChatViewModel) {
                                                 android.widget.Toast.makeText(hostContextForDebug, msg, android.widget.Toast.LENGTH_LONG).show()
                                             }
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                                        .padding(horizontal = 13.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text("一键导出", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                                    Text("一键导出", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
                                 }
                             }
                         }
@@ -545,32 +557,35 @@ fun ChatScreen(viewModel: ChatViewModel) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                .safeHorizontalEdges(spec = screenSpec)
+                                .padding(vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (showMissingKeyGuide) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(16.dp))
                                         .background(GlassSurface)
-                                        .border(1.dp, AccentAmber.copy(alpha = 0.42f), RoundedCornerShape(14.dp))
+                                        .border(1.dp, AccentAmber.copy(alpha = 0.42f), RoundedCornerShape(16.dp))
                                         .clickable { openSettingsAt(1) }
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                        Text("尚未配置 LLM API Key", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
-                                        Text("默认支持 DeepSeek 标准 OpenAI 接口，填入 Key 即可纯端侧开跑", fontSize = 11.sp, color = InkSecondary)
+                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("尚未配置 LLM API Key", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                                        Text("默认支持 DeepSeek 标准 OpenAI 接口，填入 Key 即可纯端侧开跑", fontSize = 12.5.sp, color = InkSecondary, lineHeight = 18.sp)
                                     }
                                     Box(
                                         modifier = Modifier
+                                            .heightIn(min = 38.dp)
                                             .clip(RoundedCornerShape(999.dp))
                                             .background(CeladonPrimary)
-                                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text("去配置 →", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                                        Text("去配置 →", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
                                     }
                                 }
                             }
@@ -578,24 +593,24 @@ fun ChatScreen(viewModel: ChatViewModel) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(14.dp))
                                         .background(AccentBlueSoft)
                                         .clickable { viewModel.dismissStatusNotice() }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
-                                    Text(notice, fontSize = 12.sp, color = AccentBlue)
+                                    Text(notice, fontSize = 13.5.sp, color = AccentBlue, lineHeight = 19.sp)
                                 }
                             }
                             uiState.statusNotice?.let { notice ->
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(14.dp))
                                         .background(AccentAmberSoft)
                                         .clickable { viewModel.dismissStatusNotice() }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
-                                    Text(notice, fontSize = 12.sp, color = AccentAmber)
+                                    Text(notice, fontSize = 13.5.sp, color = AccentAmber, lineHeight = 19.sp)
                                 }
                             }
                         }
@@ -647,12 +662,12 @@ fun ChatScreen(viewModel: ChatViewModel) {
                                             state = listState,
                                             modifier = Modifier.fillMaxSize(),
                                             contentPadding = PaddingValues(
-                                                start = 14.dp,
-                                                end = 14.dp,
-                                                top = 12.dp,
-                                                bottom = if (uiState.undoEvent != null) 72.dp else 18.dp
+                                                start = screenSpec.safeStartPadding,
+                                                end = screenSpec.safeEndPadding,
+                                                top = 14.dp,
+                                                bottom = if (uiState.undoEvent != null) 80.dp else 20.dp
                                             ),
-                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                            verticalArrangement = Arrangement.spacedBy(14.dp)
                                         ) {
                                             // Multi-Turn Panoramic Map Banner Card (ONLY when candidates exist!)
                                             if (!conversationMapBundle.isEmpty) {
@@ -695,7 +710,7 @@ fun ChatScreen(viewModel: ChatViewModel) {
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .verticalScroll(rememberScrollState())
-                                                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 24.dp)
+                                                .padding(start = screenSpec.safeStartPadding, end = screenSpec.safeEndPadding, top = 14.dp, bottom = 28.dp)
                                         ) {
                                             RestaurantCardsSection(
                                                 restaurants = allRestaurants,
@@ -710,7 +725,7 @@ fun ChatScreen(viewModel: ChatViewModel) {
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .verticalScroll(rememberScrollState())
-                                                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 24.dp)
+                                                .padding(start = screenSpec.safeStartPadding, end = screenSpec.safeEndPadding, top = 14.dp, bottom = 28.dp)
                                         ) {
                                             HotelsTabSection(
                                                 hotels = allHotels,
@@ -726,7 +741,7 @@ fun ChatScreen(viewModel: ChatViewModel) {
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .verticalScroll(rememberScrollState())
-                                                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 24.dp)
+                                                .padding(start = screenSpec.safeStartPadding, end = screenSpec.safeEndPadding, top = 14.dp, bottom = 28.dp)
                                         ) {
                                             ItineraryTabSection(
                                                 plan = latestItineraryPlan,
@@ -740,7 +755,7 @@ fun ChatScreen(viewModel: ChatViewModel) {
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .verticalScroll(rememberScrollState())
-                                                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 24.dp)
+                                                .padding(start = screenSpec.safeStartPadding, end = screenSpec.safeEndPadding, top = 14.dp, bottom = 28.dp)
                                         ) {
                                             EvidenceAndControversySection(
                                                 controversies = allControversies,
@@ -1146,17 +1161,19 @@ private fun ChatTopBar(
     onOpenPinboard: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
+    val spec = LocalAdaptiveScreenSpec.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(PureWhite.copy(alpha = 0.94f))
-            .statusBarsPadding()
+            .safeTopBarPadding()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp)
-                .padding(horizontal = 14.dp),
+                .heightIn(min = spec.topBarHeight)
+                .safeHorizontalEdges(spec = spec)
+                .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -1168,7 +1185,7 @@ private fun ChatTopBar(
                 if (showMenuButton) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(spec.iconTouchSize)
                             .clip(CircleShape)
                             .background(GlassMuted)
                             .clickable(onClick = onOpenDrawer),
@@ -1178,18 +1195,19 @@ private fun ChatTopBar(
                             imageVector = Icons.Outlined.Menu,
                             contentDescription = "历史会话",
                             tint = InkPrimary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable(enabled = !modelReady, onClick = onOpenSettings)
+                        .clickable(enabled = !modelReady, onClick = onOpenSettings),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = activeTitle,
-                        fontSize = 15.sp,
+                        fontSize = 17.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = InkPrimary,
                         maxLines = 1,
@@ -1197,17 +1215,17 @@ private fun ChatTopBar(
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(6.dp)
+                                .size(7.dp)
                                 .clip(CircleShape)
                                 .background(if (modelReady) CeladonPrimary else AccentAmber)
                         )
                         Text(
                             text = statusSubtext,
-                            fontSize = 10.5.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Medium,
                             color = if (modelReady) InkSecondary else AccentAmber,
                             maxLines = 1,
@@ -1217,32 +1235,35 @@ private fun ChatTopBar(
                 }
             }
 
+            val compactTopBar = spec.tier == ScreenSizeTier.COMPACT
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (compactTopBar) 5.dp else 8.dp)
             ) {
                 // On-Demand Map Pill: ONLY visible when the conversation has retrieved candidates!
                 if (mapMarkerCount > 0) {
                     Row(
                         modifier = Modifier
+                            .heightIn(min = if (compactTopBar) 36.dp else spec.chipHeight)
                             .clip(RoundedCornerShape(999.dp))
                             .background(CeladonPrimary)
                             .clickable(onClick = onOpenConversationMap)
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                            .padding(horizontal = if (compactTopBar) 9.dp else 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.LocationOn,
                             contentDescription = "打开对话地图",
                             tint = PureWhite,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(if (compactTopBar) 14.dp else 16.dp)
                         )
                         Text(
                             text = "地图 $mapMarkerCount",
-                            fontSize = 11.5.sp,
+                            fontSize = if (compactTopBar) 12.5.sp else 13.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PureWhite
+                            color = PureWhite,
+                            maxLines = 1
                         )
                     }
                 }
@@ -1250,6 +1271,7 @@ private fun ChatTopBar(
                 // Celadon Soft Pinboard Pill
                 Row(
                     modifier = Modifier
+                        .heightIn(min = if (compactTopBar) 36.dp else spec.chipHeight)
                         .clip(RoundedCornerShape(999.dp))
                         .background(if (pinCount > 0) CeladonSoft else GlassMuted)
                         .border(
@@ -1258,15 +1280,16 @@ private fun ChatTopBar(
                             RoundedCornerShape(999.dp)
                         )
                         .clickable(onClick = onOpenPinboard)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = if (compactTopBar) 9.dp else 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
                         text = if (pinCount > 0) "预选 $pinCount" else "预选",
-                        fontSize = 11.5.sp,
+                        fontSize = if (compactTopBar) 12.5.sp else 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (pinCount > 0) CeladonPrimary else InkPrimary
+                        color = if (pinCount > 0) CeladonPrimary else InkPrimary,
+                        maxLines = 1
                     )
                 }
 
@@ -1274,7 +1297,7 @@ private fun ChatTopBar(
                 Box {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(spec.iconTouchSize)
                             .clip(CircleShape)
                             .background(if (modelReady) GlassMuted else AccentAmberSoft)
                             .clickable(onClick = onOpenSettings),
@@ -1284,14 +1307,14 @@ private fun ChatTopBar(
                             imageVector = Icons.Outlined.Tune,
                             contentDescription = "配置",
                             tint = if (modelReady) InkSecondary else AccentAmber,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     if (hasUpdateBadge) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .size(9.dp)
+                                .size(10.dp)
                                 .clip(CircleShape)
                                 .background(CeladonPrimary)
                                 .border(1.5.dp, PureWhite, CircleShape)
@@ -1313,6 +1336,7 @@ private fun WorkspaceTabBar(
     evidenceCount: Int,
     onSelectTab: (Int) -> Unit
 ) {
+    val spec = LocalAdaptiveScreenSpec.current
     val tabs = listOf(
         "综述",
         if (restaurantCount > 0) "门店 $restaurantCount" else "门店",
@@ -1329,8 +1353,9 @@ private fun WorkspaceTabBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .safeHorizontalEdges(spec = spec)
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEachIndexed { idx, label ->
@@ -1338,18 +1363,20 @@ private fun WorkspaceTabBar(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(11.dp))
+                        .heightIn(min = spec.chipHeight)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(if (active) CeladonSoft else Color.Transparent)
                         .clickable { onSelectTab(idx) }
-                        .padding(vertical = 7.dp),
+                        .padding(horizontal = 2.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
-                        fontSize = 12.sp,
+                        fontSize = if (spec.tier == ScreenSizeTier.COMPACT) 12.5.sp else 14.sp,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         color = if (active) CeladonPrimary else InkSecondary,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -1378,8 +1405,8 @@ private fun ConversationPanoramicMapBanner(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 13.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1388,12 +1415,12 @@ private fun ConversationPanoramicMapBanner(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
                         text = "对话全景地图 · 共 ${bundle.markers.size} 处候选",
-                        fontSize = 13.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = InkPrimary,
                         maxLines = 1,
@@ -1404,11 +1431,11 @@ private fun ConversationPanoramicMapBanner(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(CeladonSoft)
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(
                                 text = "${bundle.turns.size} 轮分色",
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = CeladonPrimary
                             )
@@ -1418,7 +1445,7 @@ private fun ConversationPanoramicMapBanner(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "进地图 →",
-                    fontSize = 12.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = CeladonPrimary
                 )
@@ -1429,23 +1456,23 @@ private fun ConversationPanoramicMapBanner(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 bundle.turns.forEach { turn ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(7.dp)
+                                .size(8.dp)
                                 .clip(CircleShape)
                                 .background(turnColorForIndex(turn.turnIndex))
                         )
                         Text(
                             text = "第${turn.turnIndex}轮 ${turn.shortLabel}(${turn.markerCount})",
-                            fontSize = 11.sp,
+                            fontSize = 12.5.sp,
                             color = InkSecondary,
                             maxLines = 1
                         )
@@ -1466,18 +1493,20 @@ private fun EmptyWelcomeState(
     onPromptSelected: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val spec = LocalAdaptiveScreenSpec.current
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp)
+            .safeHorizontalEdges(spec = spec)
+            .padding(vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
         // Pure On-Device Runtime Glass Pill
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onOpenSettings),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             color = GlassSurface,
             shadowElevation = 1.dp,
             border = BorderStroke(1.dp, GlassBorder)
@@ -1485,25 +1514,25 @@ private fun EmptyWelcomeState(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
                         .background(if (modelReady) CeladonPrimary else AccentAmber)
                 )
                 Text(
                     text = "纯端侧探店与出行工作台",
-                    fontSize = 12.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = InkPrimary
                 )
                 Text(
                     text = "· $statusText",
-                    fontSize = 11.sp,
+                    fontSize = 12.5.sp,
                     color = if (modelReady) InkMuted else AccentAmber,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1514,20 +1543,21 @@ private fun EmptyWelcomeState(
         // Fresh Porcelain Editorial Hero Title
         Column(
             modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = "去哪吃，怎么排行程？",
-                fontSize = 26.sp,
+                fontSize = if (spec.tier == ScreenSizeTier.COMPACT) 24.sp else 26.sp,
                 fontWeight = FontWeight.Bold,
                 color = InkPrimary,
-                letterSpacing = (-0.5).sp
+                lineHeight = 35.sp,
+                letterSpacing = (-0.4).sp
             )
             Text(
                 text = "本机直连小红书食客真评、大众点评红黑榜、携程酒店口碑与高德实测路网，零部署自主推理吃住行方案。",
-                fontSize = 13.sp,
+                fontSize = 15.sp,
                 color = InkSecondary,
-                lineHeight = 19.5.sp
+                lineHeight = 23.sp
             )
         }
 
@@ -1573,33 +1603,35 @@ private fun EmptyWelcomeState(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(GlassSurface)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
+                    .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
                     .clickable { onResumeSession(latestSession.sessionId) }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("继续上次调研会话", fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = InkMuted)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("继续上次调研会话", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = InkMuted)
                     Text(
                         text = "${latestSession.title} · ${latestSession.restaurantCount} 家候选",
-                        fontSize = 12.5.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = InkPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 42.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(CeladonSoft)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("恢复", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = CeladonPrimary)
+                    Text("恢复", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = CeladonPrimary)
                 }
             }
         }
@@ -1629,46 +1661,46 @@ private fun ScenarioDiscoveryCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(13.dp))
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(badgeBg),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(imageVector = icon, contentDescription = null, tint = badgeFg, modifier = Modifier.size(21.dp))
+                Icon(imageVector = icon, contentDescription = null, tint = badgeFg, modifier = Modifier.size(23.dp))
             }
 
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                    Text(title, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(badgeBg)
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
-                        Text(badge, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = badgeFg)
+                        Text(badge, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = badgeFg)
                     }
                 }
                 Text(
                     text = promptPreview,
-                    fontSize = 12.sp,
+                    fontSize = 14.sp,
                     color = InkSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    lineHeight = 17.sp
+                    lineHeight = 20.5.sp
                 )
             }
 
-            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
+            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -1681,17 +1713,17 @@ private fun UserMessageBubble(text: String) {
     ) {
         Box(
             modifier = Modifier
-                .widthIn(max = 312.dp)
-                .clip(RoundedCornerShape(20.dp, 20.dp, 5.dp, 20.dp))
+                .widthIn(max = 324.dp)
+                .clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp))
                 .background(CeladonDeepInk)
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Text(
                 text = text,
-                fontSize = 13.5.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 color = PureWhite,
-                lineHeight = 20.sp
+                lineHeight = 22.5.sp
             )
         }
     }
@@ -1721,12 +1753,12 @@ private fun AssistantOverviewTurnBlock(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(AccentRedSoft)
-                    .border(1.dp, AccentRed.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
-                    .padding(12.dp)
+                    .border(1.dp, AccentRed.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
+                    .padding(14.dp)
             ) {
-                Text(text = message.error, fontSize = 12.5.sp, color = AccentRed, lineHeight = 18.sp)
+                Text(text = message.error, fontSize = 14.sp, color = AccentRed, lineHeight = 20.5.sp)
             }
         }
 
@@ -1741,8 +1773,8 @@ private fun AssistantOverviewTurnBlock(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 15.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 17.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     MarkdownText(markdown = message.content)
 
@@ -1791,12 +1823,14 @@ private fun AssistantOverviewTurnBlock(
 private fun TabJumpPill(label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
+            .heightIn(min = 38.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(CeladonSoft)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Text(text = label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
+        Text(text = label, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
     }
 }
 
@@ -1821,21 +1855,21 @@ private fun TokenUsageFootnote(usage: TurnTokenUsage) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         HorizontalDivider(color = GlassBorderSubtle)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { expanded = !expanded }
-                .padding(top = 6.dp),
+                .padding(top = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "约 $totalText tokens$cachePart$roundsPart$costPart",
-                fontSize = 11.sp,
+                fontSize = 12.5.sp,
                 color = InkMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1844,7 +1878,7 @@ private fun TokenUsageFootnote(usage: TurnTokenUsage) {
             Spacer(Modifier.width(8.dp))
             Text(
                 text = if (expanded) "收起 ▴" else "明细 ▾",
-                fontSize = 11.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = CeladonPrimary
             )
@@ -1852,8 +1886,9 @@ private fun TokenUsageFootnote(usage: TurnTokenUsage) {
         AnimatedVisibility(visible = expanded) {
             Text(
                 text = "输入 $inText · 输出 $outText · 缓存命中 ${formatTokensCompact(usage.cachedPromptTokens)} · 共 ${usage.rounds.coerceAtLeast(1)} 轮调用",
-                fontSize = 10.5.sp,
-                color = InkMuted
+                fontSize = 12.sp,
+                color = InkMuted,
+                lineHeight = 18.sp
             )
         }
     }
@@ -1872,32 +1907,36 @@ private fun ArchivedReadOnlyFooter(
     onRestoreNow: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val spec = LocalAdaptiveScreenSpec.current
     Column(
         modifier = modifier
-            .navigationBarsPadding()
+            .safeBottomDockPadding()
             .background(PureWhite.copy(alpha = 0.96f))
     ) {
         HorizontalDivider(color = GlassBorderSubtle)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .safeHorizontalEdges(spec = spec)
+                .padding(vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "该会话已归档（只读模式）",
-                fontSize = 12.5.sp,
+                fontSize = 14.sp,
                 color = InkMuted
             )
             Box(
                 modifier = Modifier
+                    .heightIn(min = 42.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(CeladonPrimary)
                     .clickable(onClick = onRestoreNow)
-                    .padding(horizontal = 14.dp, vertical = 7.dp)
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Text("恢复以继续提问", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                Text("恢复以继续提问", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PureWhite)
             }
         }
     }
@@ -1917,11 +1956,11 @@ private fun ComposerBar(
     onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val spec = LocalAdaptiveScreenSpec.current
     val totalPins = pinnedHotelCount + pinnedRestaurantCount
     Column(
         modifier = modifier
-            .navigationBarsPadding()
-            .imePadding()
+            .safeBottomDockPadding(includeIme = true)
             .background(PureWhite.copy(alpha = 0.96f))
     ) {
         HorizontalDivider(color = GlassBorderSubtle)
@@ -1929,8 +1968,9 @@ private fun ComposerBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .safeHorizontalEdges(spec = spec)
+                .padding(vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (totalPins > 0 && attachPinboard) {
@@ -1940,14 +1980,16 @@ private fun ComposerBar(
                 }.joinToString(" + ")
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 36.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(CeladonSoft)
                         .clickable(onClick = onOpenPinboard)
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "● 已挂载 $pinSummary 算路",
-                        fontSize = 10.5.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = CeladonPrimary
                     )
@@ -1962,24 +2004,26 @@ private fun ComposerBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                .safeHorizontalEdges(spec = spec)
+                .padding(bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = spec.composerHeight)
                     .clip(RoundedCornerShape(999.dp))
                     .background(CeladonCanvas)
                     .border(1.dp, GlassBorder, RoundedCornerShape(999.dp))
-                    .padding(start = 16.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                    .padding(start = 18.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(modifier = Modifier.weight(1f)) {
                     if (text.isEmpty()) {
                         Text(
                             text = "问想吃的品类、预算或出发时间…",
-                            fontSize = 13.sp,
+                            fontSize = 15.sp,
                             color = InkMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1989,9 +2033,9 @@ private fun ComposerBar(
                         value = text,
                         onValueChange = onTextChange,
                         textStyle = TextStyle(
-                            fontSize = 13.5.sp,
+                            fontSize = 15.5.sp,
                             color = InkPrimary,
-                            lineHeight = 19.sp
+                            lineHeight = 22.sp
                         ),
                         cursorBrush = SolidColor(CeladonPrimary),
                         maxLines = 4,
@@ -2004,7 +2048,7 @@ private fun ComposerBar(
                 val canSend = text.isNotBlank() && !isStreaming
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .background(
                             when {
@@ -2022,7 +2066,7 @@ private fun ComposerBar(
                         imageVector = if (isStreaming) Icons.Outlined.Stop else Icons.AutoMirrored.Outlined.ArrowForward,
                         contentDescription = if (isStreaming) "停止" else "发送",
                         tint = if (isStreaming || canSend) PureWhite else InkMuted,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -2034,14 +2078,16 @@ private fun ComposerBar(
 private fun QuickAppendChip(label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
+            .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(GlassMuted)
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 4.dp)
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            fontSize = 10.5.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             color = InkSecondary
         )
@@ -2065,24 +2111,25 @@ private fun SessionHistoryDrawerContent(
     onOpenAboutPage: () -> Unit
 ) {
     val fmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
+    val spec = LocalAdaptiveScreenSpec.current
 
     Column(
         modifier = Modifier
             .fillMaxHeight()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(16.dp)
+            .safeTopBarPadding()
+            .safeBottomDockPadding()
+            .padding(start = maxOf(18.dp, spec.safeStartPadding), end = 18.dp, top = 16.dp, bottom = 16.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text("食途 · Where-In", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("食途 · Where-In", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
                 Text(
                     text = statusText,
-                    fontSize = 10.5.sp,
+                    fontSize = 12.5.sp,
                     color = if (modelReady) CeladonPrimary else AccentAmber,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -2090,29 +2137,30 @@ private fun SessionHistoryDrawerContent(
             }
             Row(
                 modifier = Modifier
+                    .heightIn(min = 40.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(CeladonPrimary)
                     .clickable(onClick = onNewChat)
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Outlined.Add, contentDescription = null, tint = PureWhite, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(3.dp))
-                Text("新对话", fontSize = 11.5.sp, color = PureWhite, fontWeight = FontWeight.Bold)
+                Icon(Icons.Outlined.Add, contentDescription = null, tint = PureWhite, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("新对话", fontSize = 13.5.sp, color = PureWhite, fontWeight = FontWeight.Bold)
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         HorizontalDivider(color = GlassBorderSubtle)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("历史会话", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = InkMuted)
-            Text("左滑可归档", fontSize = 10.5.sp, color = InkMuted)
+            Text("历史会话", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkMuted)
+            Text("左滑可归档", fontSize = 12.sp, color = InkMuted)
         }
 
         if (sessions.isEmpty()) {
@@ -2120,11 +2168,11 @@ private fun SessionHistoryDrawerContent(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                Text("暂无活跃历史探店记录", fontSize = 12.5.sp, color = InkMuted)
+                Text("暂无活跃历史探店记录", fontSize = 14.sp, color = InkMuted)
             }
         } else {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 items(sessions, key = { it.sessionId }) { session ->
@@ -2147,17 +2195,17 @@ private fun SessionHistoryDrawerContent(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .clip(RoundedCornerShape(13.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(AccentAmber)
-                                    .padding(horizontal = 14.dp),
+                                    .padding(horizontal = 16.dp),
                                 contentAlignment = Alignment.CenterEnd
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    Icon(Icons.Outlined.Archive, contentDescription = null, tint = PureWhite, modifier = Modifier.size(15.dp))
-                                    Text("归档", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                                    Icon(Icons.Outlined.Archive, contentDescription = null, tint = PureWhite, modifier = Modifier.size(17.dp))
+                                    Text("归档", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PureWhite)
                                 }
                             }
                         }
@@ -2166,22 +2214,22 @@ private fun SessionHistoryDrawerContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(13.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(if (isSelected) CeladonSoft else PureWhite)
                                 .border(
                                     1.dp,
                                     if (isSelected) CeladonSoftBorder else GlassBorderSubtle,
-                                    RoundedCornerShape(13.dp)
+                                    RoundedCornerShape(14.dp)
                                 )
                                 .clickable { onSelectSession(session.sessionId) }
-                                .padding(horizontal = 11.dp, vertical = 9.dp),
+                                .padding(horizontal = 13.dp, vertical = 11.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
                                     text = session.title,
-                                    fontSize = 13.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     color = if (isSelected) CeladonPrimary else InkPrimary,
                                     maxLines = 1,
@@ -2189,19 +2237,19 @@ private fun SessionHistoryDrawerContent(
                                 )
                                 Text(
                                     text = "${fmt.format(Date(session.updatedAt))} · ${session.messages.size} 条消息",
-                                    fontSize = 10.5.sp,
+                                    fontSize = 12.5.sp,
                                     color = InkMuted
                                 )
                             }
                             IconButton(
                                 onClick = { onArchiveSession(session.sessionId) },
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Archive,
                                     contentDescription = "归档会话",
                                     tint = InkMuted,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -2210,77 +2258,79 @@ private fun SessionHistoryDrawerContent(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         HorizontalDivider(color = GlassBorderSubtle)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         // Direct Shortcut to Settings -> 归档 Vault Tab
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(13.dp))
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .background(CeladonCanvas)
-                .border(1.dp, GlassBorder, RoundedCornerShape(13.dp))
+                .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
                 .clickable(onClick = onOpenArchiveVault)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Icon(Icons.Outlined.Archive, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(16.dp))
-                Text("已归档会话箱", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                Icon(Icons.Outlined.Archive, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(18.dp))
+                Text("已归档会话箱", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (archivedCount > 0) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(CeladonSoft)
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
-                        Text("$archivedCount", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = CeladonPrimary)
+                        Text("$archivedCount", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CeladonPrimary)
                     }
                 }
-                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(16.dp))
+                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
             }
         }
 
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(9.dp))
 
         // Direct Shortcut to Settings -> 关于与更新 Tab
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(13.dp))
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .background(CeladonCanvas)
-                .border(1.dp, if (hasUpdateBadge) CeladonSoftBorder else GlassBorder, RoundedCornerShape(13.dp))
+                .border(1.dp, if (hasUpdateBadge) CeladonSoftBorder else GlassBorder, RoundedCornerShape(14.dp))
                 .clickable(onClick = onOpenAboutPage)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Icon(Icons.Outlined.Info, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(16.dp))
-                Text("关于食途 · v$versionName", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                Icon(Icons.Outlined.Info, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(18.dp))
+                Text("关于食途 · v$versionName", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (hasUpdateBadge) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(CeladonPrimary)
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
-                        Text("新版本", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                        Text("新版本", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PureWhite)
                     }
                 }
-                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(16.dp))
+                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
             }
         }
     }

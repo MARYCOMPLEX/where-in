@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -105,11 +106,11 @@ fun MultiSourceChainStrip(
             ?: "核心美食圈"
         SpatialMicroPill(zoneLabel.take(8), CeladonSoft, CeladonPrimary)
         if (hasHotels) {
-            Text("›", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkMuted)
+            Text("›", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = InkMuted)
             SpatialMicroPill("携程 ${plan.hotelCandidates.size} 家", AccentBlueSoft, AccentBlue)
         }
         if (commuteCount > 0) {
-            Text("›", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkMuted)
+            Text("›", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = InkMuted)
             SpatialMicroPill("高德算路 $commuteCount 组", AccentBlueSoft, AccentBlue)
         }
         plan.weather?.let { w ->
@@ -155,13 +156,13 @@ fun HotelsTabSection(
         ) {
             Text(
                 text = "携程核验酒店候选 (${hotels.size})",
-                fontSize = 13.5.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = InkPrimary
             )
             Text(
                 text = "选定后存入预选起点，不重复发请求",
-                fontSize = 11.sp,
+                fontSize = 12.5.sp,
                 color = InkMuted
             )
         }
@@ -269,12 +270,12 @@ private fun HotelGlassCard(
 
                         Text(
                             text = hotel.name,
-                            fontSize = 14.5.sp,
+                            fontSize = 16.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = InkPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            lineHeight = 19.sp
+                            lineHeight = 22.5.sp
                         )
 
                         val bedLabel = when {
@@ -292,7 +293,7 @@ private fun HotelGlassCard(
                         if (meta.isNotEmpty()) {
                             Text(
                                 text = meta,
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 color = InkSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -308,11 +309,11 @@ private fun HotelGlassCard(
                     ) {
                         Text(
                             text = "¥${hotel.price}",
-                            fontSize = 17.sp,
+                            fontSize = 19.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (hotel.withinBudget == true) CeladonPrimary else InkPrimary
                         )
-                        Text("/ 晚", fontSize = 10.sp, color = InkMuted)
+                        Text("/ 晚", fontSize = 12.sp, color = InkMuted)
                     }
                 }
             }
@@ -322,7 +323,7 @@ private fun HotelGlassCard(
             if (locLine.isNotBlank()) {
                 Text(
                     text = locLine,
-                    fontSize = 11.5.sp,
+                    fontSize = 13.sp,
                     color = InkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -343,18 +344,18 @@ private fun HotelGlassCard(
                     if (hotel.reviewPros.isNotEmpty()) {
                         Text(
                             text = "✓ 住客好评：${hotel.reviewPros.take(2).joinToString("；")}",
-                            fontSize = 11.5.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = CeladonPrimary,
-                            lineHeight = 16.5.sp
+                            lineHeight = 19.5.sp
                         )
                     }
                     if (hotel.reviewCaveats.isNotEmpty()) {
                         Text(
                             text = "! 留意提醒：${hotel.reviewCaveats.take(2).joinToString("；")}",
-                            fontSize = 11.5.sp,
+                            fontSize = 13.sp,
                             color = AccentAmber,
-                            lineHeight = 16.5.sp
+                            lineHeight = 19.5.sp
                         )
                     }
                 }
@@ -393,7 +394,7 @@ private fun HotelGlassCard(
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("携程看房", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                    Text("携程看房", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
                 }
 
                 Row(
@@ -419,7 +420,7 @@ private fun HotelGlassCard(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = if (isPinned) "已加入预选起点" else "加入预选起点",
-                        fontSize = 12.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isPinned) CeladonPrimary else PureWhite
                     )
@@ -516,7 +517,7 @@ fun ItineraryTabSection(
                             ) {
                                 Text(
                                     text = plan.clockDisplay?.let { "动态行程时间轴 · $it" } ?: "动态行程时间轴",
-                                    fontSize = 13.5.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = InkPrimary
                                 )
@@ -575,7 +576,7 @@ fun ItineraryTabSection(
                         ) {
                             Text(
                                 text = "高德多点实测通勤矩阵 (${plan.matrixCells.size} 组)",
-                                fontSize = 13.5.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = InkPrimary
                             )
@@ -592,7 +593,7 @@ fun ItineraryTabSection(
                                 ) {
                                     Text(
                                         text = "${cell.originName} ↔ ${cell.destinationName}",
-                                        fontSize = 12.sp,
+                                        fontSize = 13.5.sp,
                                         color = InkSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -601,7 +602,7 @@ fun ItineraryTabSection(
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         text = "${String.format(Locale.US, "%.1f", cell.distanceKm)} km · ${cell.durationMin} 分",
-                                        fontSize = 12.sp,
+                                        fontSize = 13.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = CeladonPrimary
                                     )
@@ -648,13 +649,13 @@ private fun TimelineNodeCard(item: SpatialTimelineItem) {
             ) {
                 Text(
                     text = item.time,
-                    fontSize = 12.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = dotColor
                 )
                 Text(
                     text = item.title,
-                    fontSize = 13.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = InkPrimary,
                     maxLines = 1,
@@ -666,9 +667,9 @@ private fun TimelineNodeCard(item: SpatialTimelineItem) {
             if (item.detail.isNotBlank()) {
                 Text(
                     text = item.detail,
-                    fontSize = 12.sp,
+                    fontSize = 13.5.sp,
                     color = InkSecondary,
-                    lineHeight = 17.5.sp
+                    lineHeight = 21.sp
                 )
             }
         }
@@ -719,7 +720,7 @@ private fun RouteLegGlassCard(
                         SpatialMicroPill(modeLabel, CeladonSoft, CeladonPrimary)
                         Text(
                             text = title,
-                            fontSize = 13.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = InkPrimary,
                             maxLines = 1,
@@ -737,7 +738,7 @@ private fun RouteLegGlassCard(
                     if (metaParts.isNotEmpty()) {
                         Text(
                             text = metaParts.joinToString(" · "),
-                            fontSize = 11.5.sp,
+                            fontSize = 13.sp,
                             color = InkSecondary
                         )
                     }
@@ -759,7 +760,7 @@ private fun RouteLegGlassCard(
                         tint = PureWhite,
                         modifier = Modifier.size(13.dp)
                     )
-                    Text("导航", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                    Text("导航", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PureWhite)
                 }
             }
 
@@ -776,7 +777,7 @@ private fun RouteLegGlassCard(
                 ) {
                     Text(
                         text = if (stepsExpanded) "收起分段指引" else "查看 ${leg.steps.size} 步分段路线指引",
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = InkSecondary
                     )
@@ -797,9 +798,9 @@ private fun RouteLegGlassCard(
                         leg.steps.forEachIndexed { idx, s ->
                             Text(
                                 text = "${idx + 1}. $s",
-                                fontSize = 11.5.sp,
+                                fontSize = 13.sp,
                                 color = InkSecondary,
-                                lineHeight = 16.5.sp
+                                lineHeight = 19.5.sp
                             )
                         }
                     }
@@ -818,19 +819,20 @@ fun SubSegmentPill(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(11.dp))
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(if (active) PureWhite else Color.Transparent)
             .then(
-                if (active) Modifier.border(1.dp, GlassBorder, RoundedCornerShape(11.dp))
+                if (active) Modifier.border(1.dp, GlassBorder, RoundedCornerShape(12.dp))
                 else Modifier
             )
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 6.dp),
+            .padding(vertical = 9.dp, horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            fontSize = 12.sp,
+            fontSize = 13.5.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             color = if (active) CeladonDeepInk else InkSecondary,
             maxLines = 1,
@@ -859,15 +861,15 @@ fun EmptySubBlockPlaceholder(
         ) {
             Text(
                 text = title,
-                fontSize = 14.sp,
+                fontSize = 15.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = InkPrimary
             )
             Text(
                 text = subtitle,
-                fontSize = 12.sp,
+                fontSize = 13.5.sp,
                 color = InkMuted,
-                lineHeight = 18.sp
+                lineHeight = 21.sp
             )
         }
     }
@@ -883,7 +885,7 @@ fun SpatialMicroPill(text: String, bg: Color, fg: Color) {
     ) {
         Text(
             text = text,
-            fontSize = 10.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = fg,
             maxLines = 1

@@ -16,10 +16,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -132,7 +132,10 @@ import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
 import com.foodagent.app.ui.theme.LiquidGlassConfirmDialog
+import com.foodagent.app.ui.theme.LocalAdaptiveScreenSpec
 import com.foodagent.app.ui.theme.PureWhite
+import com.foodagent.app.ui.theme.safeBottomDockPadding
+import com.foodagent.app.ui.theme.safeHorizontalEdges
 import com.foodagent.app.ui.theme.fallbackShopDrawableRes
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -241,6 +244,7 @@ fun PinboardBottomSheet(
         if (pinnedRestaurants.isNotEmpty()) add("${pinnedRestaurants.size} 门店")
     }.joinToString(" · ").ifEmpty { "空车" }
 
+    val spec = LocalAdaptiveScreenSpec.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -249,9 +253,9 @@ fun PinboardBottomSheet(
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .width(38.dp)
-                    .height(4.dp)
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .width(42.dp)
+                    .height(4.5.dp)
                     .clip(CircleShape)
                     .background(GlassBorder)
             )
@@ -260,9 +264,10 @@ fun PinboardBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .safeBottomDockPadding()
+                .safeHorizontalEdges(spec = spec)
+                .padding(vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Sheet Title + Clear Confirmation Trigger
             Row(
@@ -270,28 +275,30 @@ fun PinboardBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "预选排程车 · $headerSummary",
-                        fontSize = 18.5.sp,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = InkPrimary
                     )
                     Text(
                         text = "左滑移除条目 · 分页管理清单与出发约束",
-                        fontSize = 11.5.sp,
+                        fontSize = 13.sp,
                         color = InkMuted
                     )
                 }
                 if (pinnedShops.isNotEmpty()) {
                     Box(
                         modifier = Modifier
+                            .heightIn(min = 38.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(GlassMuted)
                             .clickable { showClearConfirm = true }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text("清空", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
+                        Text("清空", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
                     }
                 }
             }
@@ -347,7 +354,7 @@ fun PinboardBottomSheet(
                         ) {
                             Text(
                                 text = "提问时自动携带预选酒店起点、坐标与营业时间",
-                                fontSize = 12.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = CeladonPrimary,
                                 modifier = Modifier.weight(1f)
@@ -398,13 +405,13 @@ fun PinboardBottomSheet(
                                 ) {
                                     Text(
                                         text = "在地图中查看已选点位（$pinnedSubsetMapCount 处）",
-                                        fontSize = 13.sp,
+                                        fontSize = 14.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = InkPrimary
                                     )
                                     Text(
                                         text = "仅渲染你挑选的起点酒店与候选门店子集",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.5.sp,
                                         color = InkSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -412,7 +419,7 @@ fun PinboardBottomSheet(
                                 }
                                 Text(
                                     text = "打开地图 →",
-                                    fontSize = 12.sp,
+                                    fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = CeladonPrimary
                                 )
@@ -422,7 +429,7 @@ fun PinboardBottomSheet(
                         // Dedicated Pinned Origin Hotel Slot
                         Text(
                             text = "已选入住酒店（出发起点）",
-                            fontSize = 12.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = InkSecondary
                         )
@@ -469,11 +476,11 @@ fun PinboardBottomSheet(
                                                     .background(AccentBlue)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
-                                                Text("起点酒店", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                                                Text("起点酒店", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PureWhite)
                                             }
                                             Text(
                                                 text = com.foodagent.app.feature.spatial.SpatialMarkerHelper.shortDisplayName(pinnedHotel.name, 11),
-                                                fontSize = 13.sp,
+                                                fontSize = 14.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = InkPrimary,
                                                 maxLines = 1,
@@ -481,7 +488,7 @@ fun PinboardBottomSheet(
                                                 modifier = Modifier.weight(1f, fill = false)
                                             )
                                             pinnedHotel.averagePrice?.let { price ->
-                                                Text(price, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CeladonPrimary)
+                                                Text(price, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = CeladonPrimary)
                                             }
                                         }
                                         val meta = listOfNotNull(
@@ -490,7 +497,7 @@ fun PinboardBottomSheet(
                                             pinnedHotel.address.ifBlank { pinnedHotel.district }.takeIf { it.isNotBlank() }
                                         ).joinToString(" · ")
                                         if (meta.isNotBlank()) {
-                                            Text(meta, fontSize = 11.sp, color = InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(meta, fontSize = 12.5.sp, color = InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                     IconButton(
@@ -512,9 +519,9 @@ fun PinboardBottomSheet(
                             ) {
                                 Text(
                                     text = "尚未选定起点酒店：在对话「酒店」页签点「+ 加入预选起点」即可固定于此，不会重复发请求。",
-                                    fontSize = 11.5.sp,
+                                    fontSize = 13.sp,
                                     color = InkMuted,
-                                    lineHeight = 16.5.sp
+                                    lineHeight = 19.5.sp
                                 )
                             }
                         }
@@ -522,7 +529,7 @@ fun PinboardBottomSheet(
                         // Pinned Restaurants List
                         Text(
                             text = "已选探店清单 (${pinnedRestaurants.size} 家 · 左滑移除)",
-                            fontSize = 12.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = InkSecondary
                         )
@@ -538,7 +545,7 @@ fun PinboardBottomSheet(
                             ) {
                                 Text(
                                     text = "暂无预选门店。在推荐卡片或地图上点「+ 预选」即可加入。",
-                                    fontSize = 12.sp,
+                                    fontSize = 13.5.sp,
                                     color = InkMuted
                                 )
                             }
@@ -585,7 +592,7 @@ fun PinboardBottomSheet(
                                                 ) {
                                                     Text(
                                                         text = shop.name,
-                                                        fontSize = 13.sp,
+                                                        fontSize = 14.5.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = InkPrimary,
                                                         maxLines = 1,
@@ -600,7 +607,7 @@ fun PinboardBottomSheet(
                                                     ) {
                                                         Text(
                                                             text = hoursBadge.take(12),
-                                                            fontSize = 9.5.sp,
+                                                            fontSize = 12.sp,
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = hFg
                                                         )
@@ -612,7 +619,7 @@ fun PinboardBottomSheet(
                                                     shop.district.ifBlank { shop.address }.takeIf { it.isNotBlank() }
                                                 ).joinToString(" · ")
                                                 if (sub.isNotEmpty()) {
-                                                    Text(sub, fontSize = 11.sp, color = InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text(sub, fontSize = 12.5.sp, color = InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 }
                                             }
                                             IconButton(
@@ -641,7 +648,7 @@ fun PinboardBottomSheet(
                         ) {
                             Text(
                                 text = "下一步：叠加休整时间 / 朋友汇合约束与意图",
-                                fontSize = 12.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = CeladonPrimary
                             )
@@ -663,7 +670,7 @@ fun PinboardBottomSheet(
                     ) {
                         Text(
                             text = "一键叠加模糊时间 / 起点 / 朋友汇合约束",
-                            fontSize = 12.5.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = InkPrimary
                         )
@@ -716,7 +723,7 @@ fun PinboardBottomSheet(
                         ) {
                             Text(
                                 text = "已组合给 Agent 的真实意图（可直接编辑）",
-                                fontSize = 10.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = CeladonPrimary
                             )
@@ -724,9 +731,9 @@ fun PinboardBottomSheet(
                                 value = customScenario,
                                 onValueChange = { customScenario = it },
                                 textStyle = TextStyle(
-                                    fontSize = 13.sp,
+                                    fontSize = 14.5.sp,
                                     color = InkPrimary,
-                                    lineHeight = 19.sp
+                                    lineHeight = 22.5.sp
                                 ),
                                 cursorBrush = SolidColor(CeladonPrimary),
                                 minLines = 3,
@@ -761,7 +768,7 @@ fun PinboardBottomSheet(
             ) {
                 Text(
                     text = "交给 Agent 自主计算出发时间与顺路方案 →",
-                    fontSize = 13.5.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -818,7 +825,7 @@ private fun SwipeablePinRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = PureWhite, modifier = Modifier.size(16.dp))
-                    Text("移除", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                    Text("移除", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PureWhite)
                 }
             }
         },
@@ -842,7 +849,7 @@ private fun FuzzyTogglePill(
     ) {
         Text(
             text = label,
-            fontSize = 11.5.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             color = fg
         )
@@ -1007,6 +1014,7 @@ fun SettingsBottomSheet(
         tabScrollState.animateScrollTo((pagerState.currentPage * 145).coerceAtLeast(0))
     }
 
+    val spec = LocalAdaptiveScreenSpec.current
     val dateFmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
 
     ModalBottomSheet(
@@ -1017,9 +1025,9 @@ fun SettingsBottomSheet(
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .width(38.dp)
-                    .height(4.dp)
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .width(42.dp)
+                    .height(4.5.dp)
                     .clip(CircleShape)
                     .background(GlassBorder)
             )
@@ -1028,9 +1036,10 @@ fun SettingsBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .safeBottomDockPadding()
+                .safeHorizontalEdges(spec = spec)
+                .padding(vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Header
             Row(
@@ -1038,27 +1047,29 @@ fun SettingsBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "端侧工作台配置",
-                        fontSize = 18.5.sp,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = InkPrimary
                     )
                     Text(
                         text = "纯手机端零部署 · 7 个独立分页 · 左右滑动切换",
-                        fontSize = 11.5.sp,
+                        fontSize = 13.sp,
                         color = InkMuted
                     )
                 }
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 40.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(CeladonPrimary)
                         .clickable { saveAll() }
-                        .padding(horizontal = 13.dp, vertical = 7.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("保存", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                    Text("保存", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PureWhite)
                 }
             }
 
@@ -1073,14 +1084,16 @@ fun SettingsBottomSheet(
                     val active = pagerState.currentPage == idx
                     Box(
                         modifier = Modifier
+                            .heightIn(min = 38.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(if (active) CeladonDeepInk else GlassMuted)
                             .clickable { scope.launch { pagerState.animateScrollToPage(idx) } }
-                            .padding(horizontal = 13.dp, vertical = 7.dp)
+                            .padding(horizontal = 15.dp, vertical = 9.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = label,
-                            fontSize = 12.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             color = if (active) PureWhite else InkSecondary
                         )
@@ -1099,9 +1112,9 @@ fun SettingsBottomSheet(
                 ) {
                     Text(
                         text = "当前设备 Android KeyStore 不可用：API Key 仅存本次会话内存，退出后需重填。",
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                         color = AccentAmber,
-                        lineHeight = 15.5.sp
+                        lineHeight = 18.sp
                     )
                 }
             }
@@ -1115,7 +1128,7 @@ fun SettingsBottomSheet(
                         .clickable { feedbackBanner = null }
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
-                    Text(msg, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = CeladonPrimary)
+                    Text(msg, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = CeladonPrimary)
                 }
             }
 
@@ -1175,7 +1188,7 @@ fun SettingsBottomSheet(
                                 value = dailyQuotaInput,
                                 onValueChange = { dailyQuotaInput = it.filter { ch -> ch.isDigit() } },
                                 singleLine = true,
-                                label = { Text("每日抓取上限 (0=不限)", fontSize = 11.sp) },
+                                label = { Text("每日抓取上限 (0=不限)", fontSize = 12.5.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(13.dp)
@@ -1184,7 +1197,7 @@ fun SettingsBottomSheet(
                                 value = cooldownMsInput,
                                 onValueChange = { cooldownMsInput = it.filter { ch -> ch.isDigit() } },
                                 singleLine = true,
-                                label = { Text("页面温和冷却 (ms)", fontSize = 11.sp) },
+                                label = { Text("页面温和冷却 (ms)", fontSize = 12.5.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(13.dp)
@@ -1206,8 +1219,8 @@ fun SettingsBottomSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("大语言模型（OpenAI 兼容）", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
-                                Text("支持任意标准 HTTPS /v1/chat/completions + Tools 接口", fontSize = 11.sp, color = InkMuted)
+                                Text("大语言模型（OpenAI 兼容）", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                                Text("支持任意标准 HTTPS /v1/chat/completions + Tools 接口", fontSize = 12.5.sp, color = InkMuted)
                             }
                             Box(
                                 modifier = Modifier
@@ -1219,7 +1232,7 @@ fun SettingsBottomSheet(
                                     }
                                     .padding(horizontal = 10.dp, vertical = 5.dp)
                             ) {
-                                Text("默认 DeepSeek", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
+                                Text("默认 DeepSeek", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
                             }
                         }
 
@@ -1232,7 +1245,7 @@ fun SettingsBottomSheet(
                             isError = llmBaseUrl.isNotBlank() && !isHttpsValid,
                             supportingText = {
                                 if (llmBaseUrl.isNotBlank() && !isHttpsValid) {
-                                    Text("强制 HTTPS-only，请填写 https:// 开头", color = AccentRed, fontSize = 11.sp)
+                                    Text("强制 HTTPS-only，请填写 https:// 开头", color = AccentRed, fontSize = 12.5.sp)
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -1276,7 +1289,7 @@ fun SettingsBottomSheet(
                                 ) {
                                     Text(
                                         text = preset,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (selected) PureWhite else InkSecondary
                                     )
@@ -1284,13 +1297,13 @@ fun SettingsBottomSheet(
                             }
                         }
 
-                        Text("推理与预算护栏参数", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                        Text("推理与预算护栏参数", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = temperatureInput,
                                 onValueChange = { temperatureInput = it },
                                 singleLine = true,
-                                label = { Text("Temperature", fontSize = 11.sp) },
+                                label = { Text("Temperature", fontSize = 12.5.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(13.dp)
@@ -1299,7 +1312,7 @@ fun SettingsBottomSheet(
                                 value = maxRoundsInput,
                                 onValueChange = { maxRoundsInput = it.filter { ch -> ch.isDigit() } },
                                 singleLine = true,
-                                label = { Text("最大轮次 (默认6)", fontSize = 11.sp) },
+                                label = { Text("最大轮次 (默认6)", fontSize = 12.5.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(13.dp)
@@ -1310,7 +1323,7 @@ fun SettingsBottomSheet(
                                 value = maxInputTokensInput,
                                 onValueChange = { maxInputTokensInput = it.filter { ch -> ch.isDigit() } },
                                 singleLine = true,
-                                label = { Text("输入 Token 上限", fontSize = 11.sp) },
+                                label = { Text("输入 Token 上限", fontSize = 12.5.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(13.dp)
@@ -1319,7 +1332,7 @@ fun SettingsBottomSheet(
                                 value = runTimeoutSecInput,
                                 onValueChange = { runTimeoutSecInput = it.filter { ch -> ch.isDigit() } },
                                 singleLine = true,
-                                label = { Text("调研超时 (秒)", fontSize = 11.sp) },
+                                label = { Text("调研超时 (秒)", fontSize = 12.5.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(13.dp)
@@ -1330,7 +1343,7 @@ fun SettingsBottomSheet(
                                 value = inputPriceInput,
                                 onValueChange = { inputPriceInput = it },
                                 singleLine = true,
-                                label = { Text("输入单价 ¥/1M", fontSize = 11.sp) },
+                                label = { Text("输入单价 ¥/1M", fontSize = 12.5.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(13.dp)
@@ -1339,7 +1352,7 @@ fun SettingsBottomSheet(
                                 value = outputPriceInput,
                                 onValueChange = { outputPriceInput = it },
                                 singleLine = true,
-                                label = { Text("输出单价 ¥/1M", fontSize = 11.sp) },
+                                label = { Text("输出单价 ¥/1M", fontSize = 12.5.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(13.dp)
@@ -1431,7 +1444,7 @@ fun SettingsBottomSheet(
                                         }
                                         .padding(horizontal = 10.dp, vertical = 5.dp)
                                 ) {
-                                    Text("+ $tag", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
+                                    Text("+ $tag", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
                                 }
                             }
                         }
@@ -1454,7 +1467,7 @@ fun SettingsBottomSheet(
                                 contentColor = PureWhite
                             )
                         ) {
-                            Text("保存长期偏好", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text("保存长期偏好", fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -1473,13 +1486,13 @@ fun SettingsBottomSheet(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "已归档会话箱 (${archivedSessions.size})",
-                                    fontSize = 14.sp,
+                                    fontSize = 15.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = InkPrimary
                                 )
                                 Text(
                                     text = "左滑删除的会话默认软归档于此，可只读预览、一键恢复或彻底清除。",
-                                    fontSize = 11.sp,
+                                    fontSize = 12.5.sp,
                                     color = InkMuted
                                 )
                             }
@@ -1491,7 +1504,7 @@ fun SettingsBottomSheet(
                                         .clickable { showPurgeAllArchiveDialog = true }
                                         .padding(horizontal = 10.dp, vertical = 5.dp)
                                 ) {
-                                    Text("全部清空", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AccentRed)
+                                    Text("全部清空", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = AccentRed)
                                 }
                             }
                         }
@@ -1516,8 +1529,8 @@ fun SettingsBottomSheet(
                                         tint = InkMuted,
                                         modifier = Modifier.size(28.dp)
                                     )
-                                    Text("暂无已归档会话", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
-                                    Text("在历史抽屉左滑任意会话即可软归档，随时可恢复。", fontSize = 11.5.sp, color = InkMuted)
+                                    Text("暂无已归档会话", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
+                                    Text("在历史抽屉左滑任意会话即可软归档，随时可恢复。", fontSize = 13.sp, color = InkMuted)
                                 }
                             }
                         } else {
@@ -1537,7 +1550,7 @@ fun SettingsBottomSheet(
                                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(
                                                 text = archived.title,
-                                                fontSize = 13.5.sp,
+                                                fontSize = 15.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = InkPrimary,
                                                 maxLines = 1,
@@ -1546,7 +1559,7 @@ fun SettingsBottomSheet(
                                             val archTime = dateFmt.format(Date(archived.archivedAt ?: archived.updatedAt))
                                             Text(
                                                 text = "归档于 $archTime · ${archived.messages.size} 条消息 · ${archived.restaurantCount} 家候选",
-                                                fontSize = 11.sp,
+                                                fontSize = 12.5.sp,
                                                 color = InkMuted
                                             )
                                         }
@@ -1567,7 +1580,7 @@ fun SettingsBottomSheet(
                                                     .padding(vertical = 7.dp),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Text("只读预览", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                                                Text("只读预览", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
                                             }
                                             Row(
                                                 modifier = Modifier
@@ -1584,7 +1597,7 @@ fun SettingsBottomSheet(
                                             ) {
                                                 Icon(Icons.Outlined.Restore, contentDescription = null, tint = PureWhite, modifier = Modifier.size(13.dp))
                                                 Spacer(Modifier.width(3.dp))
-                                                Text("恢复", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                                                Text("恢复", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PureWhite)
                                             }
                                             Box(
                                                 modifier = Modifier
@@ -1594,7 +1607,7 @@ fun SettingsBottomSheet(
                                                     .padding(horizontal = 11.dp, vertical = 7.dp),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Text("清除", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = AccentRed)
+                                                Text("清除", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AccentRed)
                                             }
                                         }
                                     }
@@ -1651,7 +1664,7 @@ fun SettingsBottomSheet(
                                     Column {
                                         Text(
                                             text = "详细调试模式（全链路日志）",
-                                            fontSize = 13.sp,
+                                            fontSize = 14.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = InkPrimary
                                         )
@@ -1661,7 +1674,7 @@ fun SettingsBottomSheet(
                                             } else {
                                                 "关闭时仅记异常 · 开启后记录 LLM/工具/WebView 快照"
                                             },
-                                            fontSize = 10.5.sp,
+                                            fontSize = 12.sp,
                                             color = if (config.debugModeEnabled) CeladonPrimary else InkMuted
                                         )
                                     }
@@ -1685,67 +1698,67 @@ fun SettingsBottomSheet(
 
                             Text(
                                 text = "导出包内置：① 设备与脱敏配置、② 近期调研报告、③ 会话与卡片摘要、④ 全链路详细事件与页面 DOM 快照、⑤ 本进程 Logcat 尾段；自动打码全部 API Key 与 Cookie。",
-                                fontSize = 10.5.sp,
+                                fontSize = 12.sp,
                                 color = InkSecondary,
                                 lineHeight = 15.sp
                             )
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 FilledTonalButton(
                                     onClick = {
                                         onShareDebugLogs { msg -> feedbackBanner = msg }
                                     },
-                                    modifier = Modifier.weight(1.15f).height(40.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                    modifier = Modifier.weight(1.15f).height(48.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = CeladonPrimary,
                                         contentColor = PureWhite
                                     )
                                 ) {
-                                    Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("分享导出日志", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("分享导出日志", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                 }
                                 OutlinedButton(
                                     onClick = { onSaveDebugLogsToFile() },
-                                    modifier = Modifier.weight(1f).height(40.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp)
+                                    modifier = Modifier.weight(1f).height(48.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp)
                                 ) {
-                                    Icon(Icons.Outlined.Download, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("保存到手机", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary, maxLines = 1)
+                                    Icon(Icons.Outlined.Download, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("保存到手机", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary, maxLines = 1)
                                 }
                             }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 OutlinedButton(
                                     onClick = { diagnosticViewerText = onGetFilteredDebugLog("ALL") },
-                                    modifier = Modifier.weight(1.25f).height(36.dp),
-                                    shape = RoundedCornerShape(11.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp)
+                                    modifier = Modifier.weight(1.25f).height(44.dp),
+                                    shape = RoundedCornerShape(13.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp)
                                 ) {
-                                    Icon(Icons.Outlined.Description, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("在线筛选预览", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary, maxLines = 1)
+                                    Icon(Icons.Outlined.Description, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("在线筛选预览", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary, maxLines = 1)
                                 }
                                 OutlinedButton(
                                     onClick = {
                                         onClearDebugLogs()
                                         feedbackBanner = "已清空本地调试日志文件"
                                     },
-                                    modifier = Modifier.weight(0.75f).height(36.dp),
-                                    shape = RoundedCornerShape(11.dp),
-                                    contentPadding = PaddingValues(horizontal = 6.dp)
+                                    modifier = Modifier.weight(0.75f).height(44.dp),
+                                    shape = RoundedCornerShape(13.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp)
                                 ) {
-                                    Text("清空日志", fontSize = 11.5.sp, color = InkSecondary, maxLines = 1)
+                                    Text("清空日志", fontSize = 13.5.sp, color = InkSecondary, maxLines = 1)
                                 }
                             }
                         }
@@ -1757,7 +1770,7 @@ fun SettingsBottomSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("4 项连通性与权限自检", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                            Text("4 项连通性与权限自检", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
@@ -1780,7 +1793,7 @@ fun SettingsBottomSheet(
                             ) {
                                 Text(
                                     text = if (isRunningDiagnostics) "检测中…" else "一键检测",
-                                    fontSize = 11.5.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isRunningDiagnostics) InkMuted else PureWhite
                                 )
@@ -1808,8 +1821,8 @@ fun SettingsBottomSheet(
                                 ) {
                                     Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dot))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(item.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
-                                        Text(item.message, fontSize = 11.sp, color = textColor, lineHeight = 15.sp)
+                                        Text(item.title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                                        Text(item.message, fontSize = 12.5.sp, color = textColor, lineHeight = 18.sp)
                                     }
                                 }
                             }
@@ -1829,14 +1842,14 @@ fun SettingsBottomSheet(
                         ) {
                             Text(
                                 text = "本地工具缓存 ${cacheStats.toolCacheCount} 条 · 历史档案 ${cacheStats.shopProfileCount} / ${AgentCacheStore.MAX_SHOP_PROFILES} 条",
-                                fontSize = 12.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = InkPrimary
                             )
                             val sizeKb = cacheStats.dbSizeBytes / 1024.0
                             Text(
                                 text = "今日采集：小红书 ${cacheStats.xhsDailyCount} 次 · 点评 ${cacheStats.dianpingDailyCount} 次 · 数据库约 ${String.format(Locale.US, "%.1f", sizeKb)} KB",
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 color = InkMuted
                             )
                         }
@@ -1848,7 +1861,7 @@ fun SettingsBottomSheet(
                                 shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp)
                             ) {
-                                Text("清空工具缓存", fontSize = 12.sp, color = InkPrimary)
+                                Text("清空工具缓存", fontSize = 13.5.sp, color = InkPrimary)
                             }
                             OutlinedButton(
                                 onClick = { showClearAllCacheDialog = true },
@@ -1856,7 +1869,7 @@ fun SettingsBottomSheet(
                                 shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp)
                             ) {
-                                Text("清空全部缓存", fontSize = 12.sp, color = AccentRed)
+                                Text("清空全部缓存", fontSize = 13.5.sp, color = AccentRed)
                             }
                         }
 
@@ -1869,7 +1882,7 @@ fun SettingsBottomSheet(
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = if (hasDiagnosticReport) "查看并复制脱敏诊断日志" else "查看当前诊断摘要",
-                                fontSize = 12.5.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = InkPrimary
                             )
@@ -2092,7 +2105,7 @@ private fun AboutAndUpdateTabContent(
                     ) {
                         Text(
                             text = "食途 · Where-In",
-                            fontSize = 16.sp,
+                            fontSize = 17.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = InkPrimary
                         )
@@ -2104,7 +2117,7 @@ private fun AboutAndUpdateTabContent(
                         ) {
                             Text(
                                 text = "v${appUpdate.currentVersionName}",
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = CeladonPrimary
                             )
@@ -2112,12 +2125,12 @@ private fun AboutAndUpdateTabContent(
                     }
                     Text(
                         text = "纯手机端零部署「吃·住·行」多源调研 Agent",
-                        fontSize = 11.5.sp,
+                        fontSize = 13.sp,
                         color = InkSecondary
                     )
                     Text(
                         text = "Build ${appUpdate.currentVersionCode} · #${appUpdate.gitSha} · SemVer 2.0",
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace,
                         color = InkMuted
                     )
@@ -2167,7 +2180,7 @@ private fun AboutAndUpdateTabContent(
                         )
                         Text(
                             text = "版本检查与在线更新",
-                            fontSize = 13.5.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = InkPrimary
                         )
@@ -2176,7 +2189,7 @@ private fun AboutAndUpdateTabContent(
                     appUpdate.lastCheckedAtMs?.let { ts ->
                         Text(
                             text = "检测于 ${checkFmt.format(Date(ts))}",
-                            fontSize = 10.5.sp,
+                            fontSize = 12.sp,
                             color = InkMuted
                         )
                     }
@@ -2207,10 +2220,10 @@ private fun AboutAndUpdateTabContent(
                     }
                     Text(
                         text = appUpdate.statusMessage,
-                        fontSize = 12.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = statusFg,
-                        lineHeight = 17.sp
+                        lineHeight = 19.5.sp
                     )
                 }
 
@@ -2240,12 +2253,12 @@ private fun AboutAndUpdateTabContent(
                                 } else {
                                     String.format(Locale.US, "已下载 %.1f MB", dlMb)
                                 },
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 color = InkSecondary
                             )
                             Text(
                                 text = if (appUpdate.totalBytes > 0L) "${(fraction * 100).toInt()}%" else "下载中…",
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = CeladonPrimary
                             )
@@ -2271,7 +2284,7 @@ private fun AboutAndUpdateTabContent(
                         ) {
                             Text(
                                 text = "${latest.tagName} 更新内容",
-                                fontSize = 12.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = InkPrimary
                             )
@@ -2279,7 +2292,7 @@ private fun AboutAndUpdateTabContent(
                                 val sizeMb = latest.apkSizeBytes / (1024.0 * 1024.0)
                                 Text(
                                     text = String.format(Locale.US, "APK %.1f MB", sizeMb),
-                                    fontSize = 10.5.sp,
+                                    fontSize = 12.sp,
                                     color = InkMuted
                                 )
                             }
@@ -2296,7 +2309,7 @@ private fun AboutAndUpdateTabContent(
                         } else {
                             Text(
                                 text = "本次发布未填写额外文字说明，可前往 GitHub 查看完整变更记录。",
-                                fontSize = 11.5.sp,
+                                fontSize = 13.sp,
                                 color = InkMuted
                             )
                         }
@@ -2312,10 +2325,10 @@ private fun AboutAndUpdateTabContent(
                         AppUpdateStatus.DOWNLOADING -> {
                             OutlinedButton(
                                 onClick = onCancelDownload,
-                                modifier = Modifier.fillMaxWidth().height(42.dp),
+                                modifier = Modifier.fillMaxWidth().height(46.dp),
                                 shape = RoundedCornerShape(13.dp)
                             ) {
-                                Text("取消下载", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = AccentRed)
+                                Text("取消下载", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AccentRed)
                             }
                         }
 
@@ -2331,7 +2344,7 @@ private fun AboutAndUpdateTabContent(
                             ) {
                                 Icon(Icons.Outlined.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("立即安装 ${latest?.tagName.orEmpty()}", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text("立即安装 ${latest?.tagName.orEmpty()}", fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
                             }
                         }
 
@@ -2355,7 +2368,7 @@ private fun AboutAndUpdateTabContent(
                                 Spacer(Modifier.width(5.dp))
                                 Text(
                                     text = if (!latest?.apkDownloadUrl.isNullOrBlank()) "下载并更新" else "前往下载",
-                                    fontSize = 12.5.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -2365,7 +2378,7 @@ private fun AboutAndUpdateTabContent(
                                 shape = RoundedCornerShape(13.dp),
                                 contentPadding = PaddingValues(horizontal = 8.dp)
                             ) {
-                                Text("浏览器下载", fontSize = 12.sp, color = InkPrimary)
+                                Text("浏览器下载", fontSize = 13.5.sp, color = InkPrimary)
                             }
                         }
 
@@ -2384,7 +2397,7 @@ private fun AboutAndUpdateTabContent(
                                 Spacer(Modifier.width(5.dp))
                                 Text(
                                     text = if (appUpdate.status == AppUpdateStatus.CHECKING) "检查中…" else "检查 GitHub 更新",
-                                    fontSize = 12.5.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -2394,7 +2407,7 @@ private fun AboutAndUpdateTabContent(
                                 shape = RoundedCornerShape(13.dp),
                                 contentPadding = PaddingValues(horizontal = 8.dp)
                             ) {
-                                Text("历史版本", fontSize = 12.sp, color = InkPrimary)
+                                Text("历史版本", fontSize = 13.5.sp, color = InkPrimary)
                             }
                         }
                     }
@@ -2433,12 +2446,12 @@ private fun AboutAndUpdateTabContent(
             ) {
                 Icon(Icons.Outlined.VerifiedUser, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(17.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("隐私与更新安全声明", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                    Text("隐私与更新安全声明", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
                     Text(
                         text = "应用内更新仅直连 GitHub 官方 HTTPS 域名并自动校验 SHA-256；API Key 与 Cookie 永不离开本机。",
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                         color = InkMuted,
-                        lineHeight = 15.5.sp
+                        lineHeight = 18.sp
                     )
                 }
             }
@@ -2465,8 +2478,8 @@ private fun AboutLinkRow(
     ) {
         Icon(icon, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(17.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
-            Text(subtitle, fontSize = 11.sp, color = InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+            Text(subtitle, fontSize = 12.5.sp, color = InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(
             Icons.AutoMirrored.Outlined.KeyboardArrowRight,
@@ -2480,8 +2493,8 @@ private fun AboutLinkRow(
 @Composable
 private fun SectionHeader(title: String, subtitle: String) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(text = title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
-        Text(text = subtitle, fontSize = 11.sp, color = InkMuted, lineHeight = 16.sp)
+        Text(text = title, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+        Text(text = subtitle, fontSize = 12.5.sp, color = InkMuted, lineHeight = 19.5.sp)
     }
 }
 
@@ -2504,7 +2517,7 @@ private fun BackgroundKeepAliveCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("后台持续采集保活", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+            Text("后台持续采集保活", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
             val badgeBg = if (isIgnoringBatteryOptimizations) CeladonSoft else AccentAmberSoft
             val badgeFg = if (isIgnoringBatteryOptimizations) CeladonPrimary else AccentAmber
             Box(
@@ -2515,7 +2528,7 @@ private fun BackgroundKeepAliveCard(
             ) {
                 Text(
                     text = if (isIgnoringBatteryOptimizations) "已开启电池白名单" else "建议开启白名单",
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = badgeFg
                 )
@@ -2523,9 +2536,9 @@ private fun BackgroundKeepAliveCard(
         }
         Text(
             text = "已内置前台服务 + CPU 唤醒锁，切微信或锁屏不中断端侧采集。建议加入系统电池白名单防误杀。",
-            fontSize = 11.sp,
+            fontSize = 12.5.sp,
             color = InkMuted,
-            lineHeight = 16.sp
+            lineHeight = 19.5.sp
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Box(
@@ -2542,7 +2555,7 @@ private fun BackgroundKeepAliveCard(
             ) {
                 Text(
                     text = if (isIgnoringBatteryOptimizations) "查看系统电池策略" else "一键加入电池白名单",
-                    fontSize = 11.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isIgnoringBatteryOptimizations) InkPrimary else PureWhite
                 )
@@ -2576,9 +2589,9 @@ private fun FirstClassPlatformCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
                 val quotaText = if (dailyQuota > 0) "今日已采集 $todayCount / $dailyQuota 次" else "今日已采集 $todayCount 次（默认不限）"
-                Text(quotaText, fontSize = 11.sp, color = InkMuted)
+                Text(quotaText, fontSize = 12.5.sp, color = InkMuted)
             }
             Switch(
                 checked = checked,
@@ -2606,7 +2619,7 @@ private fun FirstClassPlatformCard(
             ) {
                 Text(
                     text = loginState.statusLabel,
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = badgeFg,
                     maxLines = 1,
@@ -2628,7 +2641,7 @@ private fun FirstClassPlatformCard(
             ) {
                 Text(
                     text = if (loginState.hasSessionCookies) "重新扫码" else "扫码登录",
-                    fontSize = 11.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (loginState.hasSessionCookies) InkPrimary else PureWhite,
                     maxLines = 1,
@@ -2656,8 +2669,8 @@ private fun SecretKeyField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            label = { Text(label, fontSize = 12.sp) },
-            placeholder = { Text(placeholder, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            label = { Text(label, fontSize = 13.5.sp) },
+            placeholder = { Text(placeholder, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
                 IconButton(onClick = onToggleVisible) {
@@ -2679,7 +2692,7 @@ private fun SecretKeyField(
         ) {
             Text(
                 text = if (hasSavedKey) "已加密存储：$savedMasked" else "仅存本机加密区，绝不进配置文件或日志",
-                fontSize = 10.5.sp,
+                fontSize = 12.sp,
                 fontFamily = if (hasSavedKey) FontFamily.Monospace else FontFamily.Default,
                 color = if (hasSavedKey) CeladonPrimary else InkMuted
             )
@@ -2693,7 +2706,7 @@ private fun SecretKeyField(
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Icon(Icons.Outlined.DeleteOutline, contentDescription = "清除密钥", tint = AccentRed, modifier = Modifier.size(13.dp))
-                    Text("清除", fontSize = 10.5.sp, color = AccentRed)
+                    Text("清除", fontSize = 12.sp, color = AccentRed)
                 }
             }
         }
@@ -2718,8 +2731,8 @@ private fun ToggleSettingRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
-            Text(subtitle, fontSize = 11.sp, color = InkMuted, lineHeight = 15.sp)
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+            Text(subtitle, fontSize = 12.5.sp, color = InkMuted, lineHeight = 18.sp)
         }
         Switch(
             checked = checked,

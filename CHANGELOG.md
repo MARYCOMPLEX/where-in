@@ -9,6 +9,14 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-05
+
+### Added
+- **官方 Jetpack 多形态屏幕与异形/曲面屏安全区适配体系**：引入 `androidx.compose.material3.adaptive:adaptive:1.0.0`，新增 `AdaptiveLayout.kt`（`LocalAdaptiveScreenSpec` + `AdaptiveLayoutTest` 5 组边界单测）与 `values-v28/v30` 异形屏裁剪配置（`LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS`）。统一封装 `safeTopBarPadding()`（`statusBars ∪ displayCutout` 避让刘海/水滴/居中挖孔/灵动岛）、`safeBottomDockPadding(includeIme)`（底部导航条与键盘避让）及 `safeHorizontalEdges()`（读取 `WindowInsets.waterfall` 与横屏 `displayCutout` 左右边距，并叠加 `20dp` 微曲屏 ROM 防误触安全槽，避免贴边卡片与系统侧滑返回冲突）；在 `≥ 640dp` 折叠屏展开态/平板自动居中限宽并切换双栏门店网格。
+
+### Changed
+- **全站移动端舒适字体与触控热区重构（彻底消除“被缩小”观感，零信息增删）**：按新版 Figma v2.0 移动端人机工程规范全面升级 `CeladonTypography` 及全站 11 个 Compose 界面文件，100% 清零原有的 166 处 `9.0–11.5sp` 微缩文案（最小角标硬底线 `≥ 12sp`、正文与 Markdown `15sp / 23.5sp` 行高、卡片标题 `16.5–17.5sp`、弹层标题 `20sp`、首页 Hero `24–26sp`）；同步将顶栏高度升至 `58–60dp`、图标点击热区升至 `44–48dp`、Tab/筛选胶囊升至 `38–40dp`、底部提问栏升至 `52–54dp`（发送键 `44dp`）、主/次操作按钮统一升级至 `44–50dp`，在 `360dp` 小屏叠瀑布曲面屏下自动紧凑顶栏胶囊防止标题拥挤。
+
 ## [1.3.2] - 2026-12-05
 
 ### Added
@@ -63,7 +71,8 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - **内置 13 个端侧 MCP 工具（`core/tools/` + `core/edge/`）**：高德 5 项地理路网 + `LocalTimeEngine` 防打烊引擎、携程酒店搜索与详情、小红书与大众点评一等公民只读提取及 SQLite 本地历史检索（禁用 FTS5）。
 - **加密存储与单元测试**：`SecretKeyStore`（`EncryptedSharedPreferences` 精确同源隔离 + 全局脱敏）、`LocalAgentDatabase`（TTL + 1000 条 LRU）及 10 套 JVM 单元测试。
 
-[Unreleased]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.2...HEAD
+[Unreleased]: https://github.com/MARYCOMPLEX/where-in/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.2...v1.4.0
 [1.3.2]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/MARYCOMPLEX/where-in/compare/v1.2.0...v1.3.0

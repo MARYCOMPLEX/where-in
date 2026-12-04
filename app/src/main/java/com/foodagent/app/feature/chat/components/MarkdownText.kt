@@ -65,17 +65,17 @@ fun MarkdownText(
         blocks.forEach { block ->
             when (block) {
                 is MdBlock.Heading -> {
-                    val (fontSize, topPad) = when (block.level) {
-                        1 -> 16.5.sp to 6.dp
-                        2 -> 15.5.sp to 5.dp
-                        else -> 14.5.sp to 4.dp
+                    val (fontSize, lineH, topPad) = when (block.level) {
+                        1 -> Triple(19.sp, 27.sp, 8.dp)
+                        2 -> Triple(17.5.sp, 25.sp, 6.dp)
+                        else -> Triple(16.sp, 23.sp, 5.dp)
                     }
                     Text(
                         text = parseInlineMarkdown(block.text),
                         fontSize = fontSize,
                         fontWeight = FontWeight.Bold,
                         color = InkPrimary,
-                        lineHeight = 22.sp,
+                        lineHeight = lineH,
                         modifier = Modifier.padding(top = topPad)
                     )
                 }
@@ -84,16 +84,16 @@ fun MarkdownText(
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "•",
-                            fontSize = 13.5.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = CeladonPrimary
                         )
-                        Spacer(Modifier.width(7.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = parseInlineMarkdown(block.text),
-                            fontSize = 13.5.sp,
+                            fontSize = 15.sp,
                             color = InkPrimary,
-                            lineHeight = 20.5.sp,
+                            lineHeight = 23.5.sp,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -103,16 +103,16 @@ fun MarkdownText(
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = block.prefix,
-                            fontSize = 13.5.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = CeladonPrimary
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(7.dp))
                         Text(
                             text = parseInlineMarkdown(block.text),
-                            fontSize = 13.5.sp,
+                            fontSize = 15.sp,
                             color = InkPrimary,
-                            lineHeight = 20.5.sp,
+                            lineHeight = 23.5.sp,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -121,9 +121,9 @@ fun MarkdownText(
                 is MdBlock.Paragraph -> {
                     Text(
                         text = parseInlineMarkdown(block.text),
-                        fontSize = 13.5.sp,
+                        fontSize = 15.sp,
                         color = InkPrimary,
-                        lineHeight = 20.5.sp
+                        lineHeight = 23.5.sp
                     )
                 }
 
@@ -153,16 +153,16 @@ private fun MarkdownGlassTable(
             Row(
                 modifier = Modifier
                     .background(CeladonSoft.copy(alpha = 0.65f))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 headers.forEachIndexed { idx, col ->
                     Text(
                         text = parseInlineMarkdown(col),
-                        fontSize = 11.5.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = InkPrimary,
-                        modifier = Modifier.widthIn(min = if (idx == 0) 96.dp else 72.dp, max = 180.dp)
+                        modifier = Modifier.widthIn(min = if (idx == 0) 104.dp else 78.dp, max = 196.dp)
                     )
                 }
             }
@@ -171,18 +171,18 @@ private fun MarkdownGlassTable(
                 Row(
                     modifier = Modifier
                         .background(if (rIdx % 2 == 1) CeladonCanvas.copy(alpha = 0.55f) else PureWhite)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     headers.indices.forEach { cIdx ->
                         val cellText = row.getOrNull(cIdx).orEmpty()
                         Text(
                             text = parseInlineMarkdown(cellText),
-                            fontSize = 12.sp,
+                            fontSize = 13.5.sp,
                             color = if (cIdx == 0) InkPrimary else InkSecondary,
                             fontWeight = if (cIdx == 0) FontWeight.SemiBold else FontWeight.Normal,
-                            lineHeight = 17.sp,
-                            modifier = Modifier.widthIn(min = if (cIdx == 0) 96.dp else 72.dp, max = 180.dp)
+                            lineHeight = 20.sp,
+                            modifier = Modifier.widthIn(min = if (cIdx == 0) 104.dp else 78.dp, max = 196.dp)
                         )
                     }
                 }
@@ -277,7 +277,7 @@ private fun parseInlineMarkdown(text: String): AnnotatedString {
                             SpanStyle(
                                 fontFamily = FontFamily.Monospace,
                                 background = GlassMuted,
-                                fontSize = 12.5.sp,
+                                fontSize = 13.5.sp,
                                 color = InkPrimary
                             )
                         ) {

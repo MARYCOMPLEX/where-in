@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,7 +64,10 @@ import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
 import com.foodagent.app.ui.theme.LiquidGlassConfirmDialog
+import com.foodagent.app.ui.theme.LocalAdaptiveScreenSpec
 import com.foodagent.app.ui.theme.PureWhite
+import com.foodagent.app.ui.theme.safeBottomDockPadding
+import com.foodagent.app.ui.theme.safeHorizontalEdges
 
 /**
  * Celadon Liquid Glass On-Demand Verification Gate for mid-research platform challenges.
@@ -122,6 +125,7 @@ fun PlatformChallengeSheet(
     }
 
     // Stage 1: Clean Card-First Verification Gate with Challenge URL + On-Demand WebView Trigger
+    val spec = LocalAdaptiveScreenSpec.current
     ModalBottomSheet(
         onDismissRequest = handleRequestCancel,
         sheetState = sheetState,
@@ -130,9 +134,9 @@ fun PlatformChallengeSheet(
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .width(38.dp)
-                    .height(4.dp)
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .width(42.dp)
+                    .height(4.5.dp)
                     .clip(CircleShape)
                     .background(GlassBorder)
             )
@@ -141,9 +145,10 @@ fun PlatformChallengeSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .safeBottomDockPadding()
+                .safeHorizontalEdges(spec = spec)
+                .padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Header badges
             Row(
@@ -159,7 +164,7 @@ fun PlatformChallengeSheet(
                 ) {
                     Text(
                         text = "${challenge.platformLabel} · 需要手动验证",
-                        fontSize = 11.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = PureWhite
                     )
@@ -178,7 +183,7 @@ fun PlatformChallengeSheet(
                 ) {
                     Text(
                         text = badgeLabel,
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = badgeFg
                     )
@@ -187,17 +192,17 @@ fun PlatformChallengeSheet(
 
             Text(
                 text = challenge.reason,
-                fontSize = 14.sp,
+                fontSize = 15.5.sp,
                 color = InkPrimary,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 20.sp
+                lineHeight = 22.5.sp
             )
 
             Text(
                 text = "当前采集任务已在后台暂停并保持原会话现场。点击下方按钮将弹出大尺寸验证窗口完成滑块/登录，验证成功后自动保存新 Cookie 状态并继续检索。",
-                fontSize = 12.sp,
+                fontSize = 13.5.sp,
                 color = InkSecondary,
-                lineHeight = 17.5.sp
+                lineHeight = 21.sp
             )
 
             // Challenge URL Card + Copy
@@ -217,7 +222,7 @@ fun PlatformChallengeSheet(
                 ) {
                     Text(
                         text = "平台验证链接（Challenge URL）",
-                        fontSize = 11.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = InkPrimary
                     )
@@ -227,7 +232,7 @@ fun PlatformChallengeSheet(
                             .background(AccentBlueSoft)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Text("零 Cookie 上传", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = AccentBlue)
+                        Text("零 Cookie 上传", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = AccentBlue)
                     }
                 }
                 Row(
@@ -237,7 +242,7 @@ fun PlatformChallengeSheet(
                 ) {
                     Text(
                         text = challenge.currentUrl.ifBlank { "等待加载验证链接…" },
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                         fontFamily = FontFamily.Monospace,
                         color = InkSecondary,
                         maxLines = 2,
@@ -262,7 +267,7 @@ fun PlatformChallengeSheet(
                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Icon(Icons.Outlined.ContentCopy, null, tint = CeladonPrimary, modifier = Modifier.size(13.dp))
-                                Text("复制", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
+                                Text("复制", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
                             }
                         }
                     }
@@ -283,7 +288,7 @@ fun PlatformChallengeSheet(
                 Spacer(Modifier.width(7.dp))
                 Text(
                     text = "打开验证窗口去验证",
-                    fontSize = 14.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -299,7 +304,7 @@ fun PlatformChallengeSheet(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = "弹窗二维码扫码登录（推荐）",
-                        fontSize = 13.sp,
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = CeladonPrimary
                     )
@@ -319,7 +324,7 @@ fun PlatformChallengeSheet(
                 ) {
                     Text(
                         text = if (challenge.isPreviewDemo) "关闭" else "跳过该平台",
-                        fontSize = 12.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = AccentRed
                     )
@@ -332,7 +337,7 @@ fun PlatformChallengeSheet(
                 ) {
                     Text(
                         text = "我已完成验证，原地续跑",
-                        fontSize = 12.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = InkPrimary
                     )
@@ -341,9 +346,9 @@ fun PlatformChallengeSheet(
 
             Text(
                 text = "提示：点击「跳过该平台」将立即中止当前平台采集，并基于其他已核验数据源继续生成建议（绝不绕过安全验证）。",
-                fontSize = 11.sp,
+                fontSize = 12.5.sp,
                 color = InkMuted,
-                lineHeight = 15.5.sp
+                lineHeight = 18.sp
             )
 
             Spacer(Modifier.height(6.dp))
