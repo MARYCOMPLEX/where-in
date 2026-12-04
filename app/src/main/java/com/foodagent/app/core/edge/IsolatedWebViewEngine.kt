@@ -10,7 +10,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -20,6 +22,7 @@ import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.foodagent.app.core.agent.AppDebugLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -403,21 +406,31 @@ class IsolatedWebViewEngine(
 
             receiversByCallId[callId] = { json ->
                 val msgType = json.optString("type")
-                Log.d(
-                    TAG,
-                    "[$normPlatform] msg type=$msgType notes=${json.optJSONArray("notes")?.length() ?: -1} " +
-                        "comments=${json.optJSONArray("comments")?.length() ?: -1} " +
-                        "shops=${json.optJSONArray("shops")?.length() ?: -1} " +
-                        "hasName=${json.optString("name").isNotBlank()} " +
-                        "unavail=${json.optBoolean("note_unavailable", false)} " +
-                        "empty=${json.optBoolean("explicit_empty", false)} " +
-                        "parserEmpty=${json.optBoolean("parser_empty", false)} " +
-                        "vw=${json.optInt("viewport_w", -1)} vh=${json.optInt("viewport_h", -1)}"
-                )
+                val msgSummary = "[$normPlatform] msg type=$msgType notes=${json.optJSONArray("notes")?.length() ?: -1} " +
+                    "comments=${json.optJSONArray("comments")?.length() ?: -1} " +
+                    "shops=${json.optJSONArray("shops")?.length() ?: -1} " +
+                    "hasName=${json.optString("name").isNotBlank()} " +
+                    "unavail=${json.optBoolean("note_unavailable", false)} " +
+                    "empty=${json.optBoolean("explicit_empty", false)} " +
+                    "parserEmpty=${json.optBoolean("parser_empty", false)} " +
+                    "vw=${json.optInt("viewport_w", -1)} vh=${json.optInt("viewport_h", -1)}"
+                Log.d(TAG, msgSummary)
+                AppDebugLogger.d("WEBVIEW", msgSummary)
+                if (AppDebugLogger.isEnabled() && (
+                        msgType == "challenge_required" ||
+                            json.optBoolean("parser_empty", false) ||
+                            json.optBoolean("note_unavailable", false)
+                        )
+                ) {
+                    webViewsByPlatform[normPlatform]?.let { activeWv ->
+                        captureDomDiagnosticSnapshotOnMain(normPlatform, activeWv, msgType)
+                    }
+                }
                 when (msgType) {
                     "challenge_required" -> {
                         if (phase == ExtractionPhase.LOADING_INITIAL && !challengeDetected.isCompleted) {
                             val reason = json.optString("reason").ifBlank { "检测到平台登录或安全验证" }
+                            AppDebugLogger.w("WEBVIEW", "[$normPlatform] challenge_required reason=$reason")
                             challengeDetected.complete(reason)
                         }
                     }
@@ -443,7 +456,9 @@ class IsolatedWebViewEngine(
                         if (!isPageFinished && url.startsWith("https://")) {
                             navigationStarted.set(true)
                             pageFinishedSeen.set(false)
-                            Log.d(TAG, "[$normPlatform] pageStarted ${redactUrlForLog(url)} challenge=$isRedirectChallenge")
+                            val msg = "[$normPlatform] pageStarted ${redactUrlForLog(url)} challenge=$isRedirectChallenge"
+                            Log.d(TAG, msg)
+                            AppDebugLogger.d("WEBVIEW", msg)
                         }
 
                         val isFreshNavigationFinish = isPageFinished &&
@@ -453,7 +468,9 @@ class IsolatedWebViewEngine(
                         if (isFreshNavigationFinish) {
                             pageFinishedSeen.set(true)
                             latestProgress.set(100)
-                            Log.d(TAG, "[$normPlatform] pageFinished ${redactUrlForLog(url)} challenge=$isRedirectChallenge isolated=$isolated")
+                            val msg = "[$normPlatform] pageFinished ${redactUrlForLog(url)} challenge=$isRedirectChallenge isolated=$isolated"
+                            Log.d(TAG, msg)
+                            AppDebugLogger.d("WEBVIEW", msg)
                         }
 
                         when (phase) {
@@ -508,7 +525,9 @@ class IsolatedWebViewEngine(
                         navigationStarted.set(false)
                         pageFinishedSeen.set(false)
                         latestProgress.set(0)
-                        Log.d(TAG, "[$normPlatform] loadUrl ${redactUrlForLog(targetUrl)} hasQuery=${targetUrl.contains('?')}")
+                        val loadMsg = "[$normPlatform] loadUrl ${redactUrlForLog(targetUrl)} hasQuery=${targetUrl.contains('?')}"
+                        Log.d(TAG, loadMsg)
+                        AppDebugLogger.i("WEBVIEW", loadMsg)
                         loadUrlWithPlatformHeaders(wv, normPlatform, targetUrl)
                     }
                 }
@@ -539,6 +558,12 @@ class IsolatedWebViewEngine(
                     }
                     is PhaseWaitOutcome.ExecTimeout -> {
                         phase = ExtractionPhase.FINISHED
+                        AppDebugLogger.w("WEBVIEW", "[$normPlatform] WEBVIEW_EXEC_TIMEOUT after ${execTimeoutMs}ms url=${redactUrlForLog(webView.url.orEmpty())}")
+                        if (AppDebugLogger.isEnabled()) {
+                            withContext(Dispatchers.Main) {
+                                captureDomDiagnosticSnapshotOnMain(normPlatform, webView, "exec_timeout")
+                            }
+                        }
                         return@withLock WebViewExtractionResult.Failed(
                             errorCode = "WEBVIEW_EXEC_TIMEOUT",
                             pausedWaitMs = totalPausedWaitMs
@@ -1113,6 +1138,32 @@ class IsolatedWebViewEngine(
                     val isChallenge = WebMessageOriginGuard.isChallengeUrl(platform, u)
                     pageEventHandlersByPlatform[platform]?.invoke(u, isChallenge, true)
                 }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    if (request?.isForMainFrame == true) {
+                        AppDebugLogger.w(
+                            "WEBVIEW",
+                            "[$platform] mainFrameError code=${error?.errorCode} desc=${error?.description} url=${redactUrlForLog(request.url?.toString().orEmpty())}"
+                        )
+                    }
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    errorResponse: WebResourceResponse?
+                ) {
+                    if (request?.isForMainFrame == true) {
+                        AppDebugLogger.w(
+                            "WEBVIEW",
+                            "[$platform] mainFrameHttpError status=${errorResponse?.statusCode} url=${redactUrlForLog(request.url?.toString().orEmpty())}"
+                        )
+                    }
+                }
             }
         }
 
@@ -1175,11 +1226,29 @@ class IsolatedWebViewEngine(
                         }
                     }
                     is WebMessageGuardDecision.Rejected -> {
-                        // Silently dropped & counted by WebMessageOriginGuard
+                        AppDebugLogger.w("WEBVIEW", "[$platform] bridge rejected reason=${decision.reason} origin=${redactUrlForLog(sourceOrigin.toString())} mainFrame=$isMainFrame")
                     }
                 }
             }
             bridgeAttachedByPlatform[platform] = true
+        }
+    }
+
+    /**
+     * When Debug Mode is enabled and an extraction fails, times out, or hits a challenge/404 page,
+     * captures a strictly read-only structural DOM snapshot (ZERO cookies/storage) to help
+     * diagnose selector drift or unexpected platform redirects on real phones.
+     */
+    private fun captureDomDiagnosticSnapshotOnMain(platform: String, webView: WebView, trigger: String) {
+        if (!AppDebugLogger.isEnabled()) return
+        runOnMainThread {
+            runCatching {
+                webView.evaluateJavascript(DOM_DIAGNOSTIC_SNAPSHOT_JS) { raw ->
+                    if (!raw.isNullOrBlank() && raw != "null") {
+                        AppDebugLogger.i("WEBVIEW", "[$platform] domSnapshot($trigger): ${raw.take(800)}")
+                    }
+                }
+            }
         }
     }
 
@@ -1256,6 +1325,31 @@ class IsolatedWebViewEngine(
         private const val OFFSCREEN_DESKTOP_CSS_HEIGHT = 960
         private const val MAX_OFFSCREEN_DESKTOP_PHYS_WIDTH = 3840
         private const val MAX_OFFSCREEN_DESKTOP_PHYS_HEIGHT = 2400
+
+        private val DOM_DIAGNOSTIC_SNAPSHOT_JS = """
+            (function() {
+              try {
+                var body = (document.body && document.body.innerText) ? document.body.innerText.replace(/\s+/g, ' ').trim() : '';
+                return JSON.stringify({
+                  path: String(location.origin || '') + String(location.pathname || ''),
+                  title: String(document.title || '').slice(0, 80),
+                  ready: String(document.readyState || ''),
+                  vw: window.innerWidth || 0,
+                  vh: window.innerHeight || 0,
+                  dpr: window.devicePixelRatio || 1,
+                  bodyLen: body.length,
+                  dpShops: document.querySelectorAll('#shop-all-list li').length,
+                  xhsNotes: document.querySelectorAll('section.note-item').length,
+                  xhsComments: document.querySelectorAll('.comment-item, .comment-inner-container').length,
+                  hasInitialState: typeof window.__INITIAL_STATE__ === 'object' && !!window.__INITIAL_STATE__,
+                  hasXhrCache: typeof window.__xhrCache__ === 'object' && !!window.__xhrCache__,
+                  textPreview: body.slice(0, 220)
+                });
+              } catch (e) {
+                return JSON.stringify({ err: String(e && e.message || e) });
+              }
+            })();
+        """.trimIndent()
 
         /**
          * Redacts URLs for debug logs by stripping query parameters and fragments (preventing

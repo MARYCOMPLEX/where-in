@@ -4,4 +4,8 @@
     <cache-path
         name="apk_updates"
         path="updates/" />
+    <!-- Scoped strictly to sanitized debug log export bundles -->
+    <cache-path
+        name="debug_exports"
+        path="debug_exports/" />
 </paths>

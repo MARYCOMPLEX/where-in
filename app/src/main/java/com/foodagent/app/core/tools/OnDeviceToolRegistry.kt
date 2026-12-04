@@ -1,5 +1,6 @@
 package com.foodagent.app.core.tools
 
+import com.foodagent.app.core.agent.AppDebugLogger
 import com.foodagent.app.core.edge.EdgeExecutionCallbacks
 import com.foodagent.app.core.edge.EdgePayloadSanitizer
 import com.foodagent.app.core.edge.EdgeToolExecutionOutput
@@ -93,6 +94,7 @@ class OnDeviceToolRegistry(
     ): ToolExecutionResult {
         val startMs = clockMs()
         val normName = toolName.trim()
+        AppDebugLogger.d("TOOL", "start $normName callId=${context.callId} args=${AppDebugLogger.formatArgsSafely(args)}")
 
         if (normName !in ToolNames.ALL_ORDERED) {
             return buildResult(
@@ -643,6 +645,15 @@ class OnDeviceToolRegistry(
             errorMessage = safeError,
             usedCurrentGps = usedCurrentGps
         )
+        val resultSummary = "done $toolName status=${status.name} elapsed=${elapsed}ms cache=$cacheHit wait=${pausedWaitMs}ms" +
+            (errorCode?.let { " errCode=$it" } ?: "") +
+            (safeError?.let { " errMsg=$it" } ?: "")
+        if (status == ToolStatus.ERROR || status == ToolStatus.TIMEOUT || status == ToolStatus.UNAVAILABLE) {
+            AppDebugLogger.w("TOOL", resultSummary)
+        } else {
+            val obsPreview = if (AppDebugLogger.isEnabled()) " | obs=${observation.replace("\n", " / ").take(360)}" else ""
+            AppDebugLogger.i("TOOL", resultSummary + obsPreview)
+        }
         return ToolExecutionResult(
             toolName = toolName,
             status = status,

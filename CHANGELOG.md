@@ -9,6 +9,13 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-05
+
+### Added
+- **「详细调试模式（全链路日志）」持久化开关与顶栏快捷导出条**：在 `设置 → 诊断缓存` 顶部新增调试模式开关（状态持久化并跨重启保留，分页指示变为 `诊断 ●`）；开启后在主界面顶部呈现轻量 `DEBUG 详细日志录制中 · 自动脱敏` 快捷条，随时一键进入管理或直接导出日志包。关闭时仅低开销记录警告、错误与崩溃堆栈。
+- **全链路端侧脱敏事件录制与异常页面 DOM 结构快照**：新增 `AppDebugLogger`（支持 `2 MB × 2` 磁盘轮转与未捕获异常崩溃钩子），贯通记录 `APP`、`DIAG`（4 项连通性自检）、`LLM`（轮次 Token / `tool_calls` / HTTP 错误）、`TOOL`（入参与结果预览）、`WEBVIEW`（切页 / 网络错误 / 桥接拒收 / 验证码 / 超时）、`QR`、`AGENT`（`DossierAssembler` 组装计数）全链路轨迹；调试开启且 WebView 发生 `parser_empty`、`note_unavailable`、`challenge_required` 或 `exec_timeout` 时自动采集只读 DOM 结构诊断快照（绝不触碰 Cookie 与本地存储）。
+- **5 段式全量脱敏诊断包一键导出与分类筛选预览**：支持通过系统分享面板（`FileProvider` + Android 15 `ClipData` 文件预览授权）、系统文件选择器「保存到手机」（`CreateDocument` 导出 `wherein-debug-v{ver}-{ts}.txt`）以及弹窗内按 `全部事件 / WebView / 工具 / LLM/组装 / 仅告警/错误 / 轮次摘要` 实时筛选预览与复制；导出包完整收录设备与 WebView 内核快照、近期调研诊断报告、当前会话卡片摘要、跨重启事件时间线与本进程 Android Logcat 尾段，写入与导出前全程强力打码全部 API Key、Bearer 令牌、`web_session`、`dper`、`xsec_token` 及 Cookie。
+
 ## [1.3.1] - 2026-12-04
 
 ### Fixed
@@ -56,7 +63,8 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - **内置 13 个端侧 MCP 工具（`core/tools/` + `core/edge/`）**：高德 5 项地理路网 + `LocalTimeEngine` 防打烊引擎、携程酒店搜索与详情、小红书与大众点评一等公民只读提取及 SQLite 本地历史检索（禁用 FTS5）。
 - **加密存储与单元测试**：`SecretKeyStore`（`EncryptedSharedPreferences` 精确同源隔离 + 全局脱敏）、`LocalAgentDatabase`（TTL + 1000 条 LRU）及 10 套 JVM 单元测试。
 
-[Unreleased]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.2...HEAD
+[1.3.2]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/MARYCOMPLEX/where-in/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/MARYCOMPLEX/where-in/compare/v1.1.0...v1.2.0

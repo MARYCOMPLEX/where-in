@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,6 +43,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -561,10 +567,23 @@ fun ExternalJumpActionSheet(
 @Composable
 fun DiagnosticLogViewerDialog(
     logText: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onLoadFilteredLog: ((filterKey: String) -> String)? = null,
+    onShareFullBundle: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    var activeFilter by remember { mutableStateOf(if (onLoadFilteredLog != null) "ALL" else "REPORT") }
+    var displayedText by remember(logText) { mutableStateOf(logText) }
+
+    val filterChips = listOf(
+        "ALL" to "全部事件",
+        "WEBVIEW" to "WebView",
+        "TOOL" to "工具",
+        "LLM" to "LLM/组装",
+        "ERROR" to "仅告警/错误",
+        "REPORT" to "轮次摘要"
+    )
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -573,7 +592,7 @@ fun DiagnosticLogViewerDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 24.dp),
+                .padding(horizontal = 16.dp, vertical = 20.dp),
             shape = RoundedCornerShape(24.dp),
             color = PureWhite.copy(alpha = 0.98f),
             shadowElevation = 18.dp,
@@ -582,8 +601,8 @@ fun DiagnosticLogViewerDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -592,13 +611,13 @@ fun DiagnosticLogViewerDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "脱敏诊断日志预览",
+                            text = "脱敏调试与诊断日志",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = InkPrimary
                         )
                         Text(
-                            text = "所有 API Key、Cookie 与定位信息均已自动打码",
+                            text = "所有 API Key、Cookie 与令牌均已自动脱敏",
                             fontSize = 11.sp,
                             color = InkMuted
                         )
@@ -620,10 +639,40 @@ fun DiagnosticLogViewerDialog(
                     }
                 }
 
+                if (onLoadFilteredLog != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        filterChips.forEach { (key, label) ->
+                            val selected = activeFilter == key
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (selected) CeladonDeepInk else GlassMuted)
+                                    .clickable {
+                                        activeFilter = key
+                                        displayedText = onLoadFilteredLog(key)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) PureWhite else InkSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 160.dp, max = 380.dp)
+                        .heightIn(min = 180.dp, max = 380.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(CeladonCanvas)
                         .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
@@ -631,38 +680,26 @@ fun DiagnosticLogViewerDialog(
                         .padding(12.dp)
                 ) {
                     Text(
-                        text = logText.ifBlank { "暂无最近一轮调研的诊断记录。" },
-                        fontSize = 11.sp,
+                        text = displayedText.ifBlank { "暂无可展示的诊断或调试日志。" },
+                        fontSize = 10.5.sp,
                         fontFamily = FontFamily.Monospace,
                         color = InkSecondary,
-                        lineHeight = 16.sp
+                        lineHeight = 15.5.sp
                     )
                 }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(GlassMuted)
-                            .clickable(onClick = onDismiss)
-                            .padding(vertical = 11.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("关闭", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
-                    }
                     Row(
                         modifier = Modifier
-                            .weight(1.4f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(CeladonPrimary)
+                            .weight(1f)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(GlassMuted)
                             .clickable {
-                                clipboard.setText(AnnotatedString(logText))
-                                Toast.makeText(context, "已复制脱敏诊断日志", Toast.LENGTH_SHORT).show()
-                                onDismiss()
+                                clipboard.setText(AnnotatedString(displayedText))
+                                Toast.makeText(context, "已复制当前脱敏日志", Toast.LENGTH_SHORT).show()
                             }
                             .padding(vertical = 11.dp),
                         horizontalArrangement = Arrangement.Center,
@@ -671,11 +708,47 @@ fun DiagnosticLogViewerDialog(
                         Icon(
                             imageVector = Icons.Outlined.ContentCopy,
                             contentDescription = null,
-                            tint = PureWhite,
-                            modifier = Modifier.size(15.dp)
+                            tint = InkPrimary,
+                            modifier = Modifier.size(14.dp)
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Text("一键复制日志", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                        Spacer(Modifier.width(5.dp))
+                        Text("复制当前", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                    }
+                    if (onShareFullBundle != null) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1.35f)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(CeladonPrimary)
+                                .clickable {
+                                    onShareFullBundle()
+                                    onDismiss()
+                                }
+                                .padding(vertical = 11.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Share,
+                                contentDescription = null,
+                                tint = PureWhite,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text("导出分享全量包", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(CeladonPrimary)
+                                .clickable(onClick = onDismiss)
+                                .padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("完成", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                        }
                     }
                 }
             }

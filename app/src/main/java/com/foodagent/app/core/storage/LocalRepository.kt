@@ -98,6 +98,7 @@ class LocalRepository(
                         webViewCooldownMs = cooldownMs,
                         userPreferences = obj.optString("userPreferences", "").trim(),
                         attachRequestGpsOnce = obj.optBoolean("attachRequestGpsOnce", false),
+                        debugModeEnabled = obj.optBoolean("debugModeEnabled", false),
                         inputPricePer1MTokensYuan = inputPrice,
                         outputPricePer1MTokensYuan = outputPrice
                     )
@@ -133,6 +134,7 @@ class LocalRepository(
             put("webViewCooldownMs", config.webViewCooldownMs.coerceIn(0L, 10_000L))
             put("userPreferences", config.userPreferences.trim())
             put("attachRequestGpsOnce", config.attachRequestGpsOnce)
+            put("debugModeEnabled", config.debugModeEnabled)
             config.inputPricePer1MTokensYuan?.let { put("inputPricePer1MTokensYuan", it) }
             config.outputPricePer1MTokensYuan?.let { put("outputPricePer1MTokensYuan", it) }
         }

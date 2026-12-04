@@ -148,6 +148,12 @@ class OnDeviceAgentEngine(
 
         val enabledTools = toolExecutor.enabledToolNames(cfg)
         val openAiTools = toolExecutor.openAiToolsFor(cfg)
+        AppDebugLogger.i(
+            "AGENT",
+            "turnStart session=${request.sessionId} turn=${request.turnId} model=${cfg.llmModel}@$baseUrlHost " +
+                "maxRounds=$maxRounds queryLen=${request.query.length} tools=${enabledTools.size} " +
+                "priorTurns=${request.priorTurnMemories.size} pinned=${request.pinnedShops.size} hasGps=${request.ephemeralGpsWgs84 != null}"
+        )
         val priorContext = ledger.renderPriorContextForPrompt(request.priorTurnMemories)
         val systemPrompt = AgentPrompts.buildSystemPrompt(
             config = cfg,
@@ -337,6 +343,13 @@ class OnDeviceAgentEngine(
                             }
                         )
                         accumulateUsage(llmResp.usage)
+                        AppDebugLogger.i(
+                            "LLM",
+                            "round=$round finish=${llmResp.finishReason} in=${llmResp.usage.promptTokens} " +
+                                "out=${llmResp.usage.completionTokens} cache=${llmResp.usage.cachedPromptTokens} " +
+                                "toolCalls=${llmResp.toolCalls.map { it.name }} contentLen=${llmResp.content.length} " +
+                                "reasoningLen=${llmResp.reasoningContent?.length ?: 0}"
+                        )
 
                         if (llmResp.toolCalls.isEmpty()) {
                             val split = splitter.finish()
@@ -701,6 +714,15 @@ class OnDeviceAgentEngine(
                             bfRes
                         }
                     )
+                    AppDebugLogger.i(
+                        "DOSSIER",
+                        "assembled status=${assembly.dossierStatus} shops=${assembly.resultJson.optJSONArray("restaurants")?.length() ?: 0} " +
+                            "hotels=${assembly.resultJson.optJSONArray("hotels")?.length() ?: 0} " +
+                            "reviews=${assembly.resultJson.optJSONArray("review_highlights")?.length() ?: 0} " +
+                            "markers=${assembly.resultJson.optJSONArray("spatial_markers")?.length() ?: 0} " +
+                            "dropped=${assembly.droppedHallucinatedIds.size} backfilled=${assembly.backfilledShopNames.size} " +
+                            "merged=${assembly.mergedDuplicatePairs.size} unverified=${assembly.unverifiedSources.size}"
+                    )
 
                     if (assembly.shopProfilesToPersist.isNotEmpty()) {
                         runCatching { shopProfileSink(assembly.shopProfilesToPersist) }
@@ -800,6 +822,7 @@ class OnDeviceAgentEngine(
         } catch (e: Exception) {
             val code = (e as? LlmException)?.category?.name ?: "ENGINE_ERROR"
             val safeMsg = diagnosticStore.scrub(e.message ?: "端侧调研执行异常")
+            AppDebugLogger.e("AGENT", "turnError code=$code msg=$safeMsg", e)
             val partialText = streamedVisibleSoFar.toString().trim()
             val usageSnapshot = currentUsage()
             withContext(NonCancellable) {

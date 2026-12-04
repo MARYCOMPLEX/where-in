@@ -33,6 +33,7 @@ data class AppConfig(
     val webViewCooldownMs: Long = 1200L,
     val userPreferences: String = "",
     val attachRequestGpsOnce: Boolean = false,
+    val debugModeEnabled: Boolean = false,
     val inputPricePer1MTokensYuan: Double? = null,
     val outputPricePer1MTokensYuan: Double? = null
 ) {

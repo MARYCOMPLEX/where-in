@@ -13,6 +13,7 @@ import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.WebView
+import com.foodagent.app.core.agent.AppDebugLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -123,6 +124,7 @@ class PlatformQrLoginController(
         baselineCookieFingerprint = webViewEngine.authCookieFingerprint(norm)
 
         val loginUrl = desktopLoginUrl(norm)
+        AppDebugLogger.i("QR", "start platform=$norm hadCookiesBefore=$hadCookiesBeforeStart url=$loginUrl")
         _session.value = PlatformQrLoginSession(
             platform = norm,
             platformLabel = platformLabel(norm),
@@ -162,6 +164,7 @@ class PlatformQrLoginController(
         val norm = activePlatform ?: return
         val wv = activeWebView
         val loginUrl = desktopLoginUrl(norm)
+        AppDebugLogger.i("QR", "start platform=$norm hadCookiesBefore=$hadCookiesBeforeStart url=$loginUrl")
         stopJobsOnly()
         qrLoadedOnce = false
         lastDecodedKey = null
@@ -500,6 +503,7 @@ class PlatformQrLoginController(
     }
 
     private fun markSuccess(normPlatform: String, onLoginConfirmed: () -> Unit) {
+        AppDebugLogger.i("QR", "loginConfirmed platform=$normPlatform")
         stopJobsOnly()
         if (normPlatform == "xhs") {
             webViewEngine.markXhsCurrentCookieAsVerified()

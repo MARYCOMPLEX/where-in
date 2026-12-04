@@ -229,6 +229,10 @@ class OpenAiCompatibleLlmClient(
                             return@use null
                         }
                         val mapped = classifyHttpError(resp.code, errBody)
+                        AppDebugLogger.w(
+                            "LLM",
+                            "httpError status=${resp.code} category=${mapped.category.name} attempt=$attempt msg=${mapped.message}"
+                        )
                         if (mapped.category == LlmErrorCategory.RATE_LIMITED_OR_SERVER && attempt < retryDelaysMs.size) {
                             retryDelayMs = parseRetryAfterMs(retryAfterHeader) ?: retryDelaysMs[attempt]
                             attempt += 1

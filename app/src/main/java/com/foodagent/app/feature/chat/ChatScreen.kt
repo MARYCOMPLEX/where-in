@@ -195,6 +195,17 @@ fun ChatScreen(viewModel: ChatViewModel) {
         showSettingsSheet = true
     }
 
+    val hostContextForDebug = LocalContext.current
+    val saveDebugLogLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.saveFullDebugLogsToUri(uri) { msg ->
+                android.widget.Toast.makeText(hostContextForDebug, msg, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     var pendingMapLocatePermission by remember { mutableStateOf(false) }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -463,6 +474,67 @@ fun ChatScreen(viewModel: ChatViewModel) {
                             ) {
                                 Icon(Icons.Outlined.Restore, contentDescription = null, tint = PureWhite, modifier = Modifier.size(13.dp))
                                 Text("立即恢复", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                            }
+                        }
+                    }
+
+                    // Slim Quick-Export Banner shown ONLY when Debug Mode is enabled
+                    if (uiState.config.debugModeEnabled) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(CeladonSoft.copy(alpha = 0.85f))
+                                .border(0.8.dp, CeladonPrimary.copy(alpha = 0.25f))
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { openSettingsAt(5) }
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(CeladonPrimary)
+                                )
+                                Text(
+                                    text = "DEBUG 详细日志录制中 · 自动脱敏",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CeladonPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(PureWhite)
+                                        .border(1.dp, CeladonPrimary.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                                        .clickable { openSettingsAt(5) }
+                                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                                ) {
+                                    Text("管理", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(CeladonPrimary)
+                                        .clickable {
+                                            viewModel.shareFullDebugLogs(hostContextForDebug) { msg ->
+                                                android.widget.Toast.makeText(hostContextForDebug, msg, android.widget.Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                                ) {
+                                    Text("一键导出", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                                }
                             }
                         }
                     }
@@ -915,6 +987,7 @@ fun ChatScreen(viewModel: ChatViewModel) {
             isRunningDiagnostics = uiState.isRunningDiagnostics,
             cacheStats = uiState.cacheStats,
             hasDiagnosticReport = uiState.hasDiagnosticReport,
+            debugLogStats = uiState.debugLogStats,
             archivedSessions = uiState.archivedSessions,
             appUpdate = uiState.appUpdate,
             repoUrl = viewModel.repositoryUrl(),
@@ -952,6 +1025,11 @@ fun ChatScreen(viewModel: ChatViewModel) {
             onClearToolCache = { viewModel.clearToolCache() },
             onClearAllCaches = { viewModel.clearAllCaches() },
             onGetDiagnosticLogText = { viewModel.getSanitizedDiagnosticReportForCopy() },
+            onToggleDebugMode = { enabled -> viewModel.setDebugModeEnabled(enabled) },
+            onGetFilteredDebugLog = { filter -> viewModel.getDebugLogTextForViewer(filter) },
+            onShareDebugLogs = { onFeedback -> viewModel.shareFullDebugLogs(hostContext, onFeedback) },
+            onSaveDebugLogsToFile = { saveDebugLogLauncher.launch(viewModel.suggestedDebugLogFilename()) },
+            onClearDebugLogs = { viewModel.clearDebugLogs() },
             onPreviewArchivedSession = { sid -> viewModel.previewArchivedSession(sid) },
             onRestoreArchivedSession = { sid -> viewModel.restoreSession(sid, selectAfterRestore = false) },
             onPurgeArchivedSession = { sid -> viewModel.purgeSessionPermanently(sid) },

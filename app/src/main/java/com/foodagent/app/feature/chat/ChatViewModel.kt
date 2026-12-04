@@ -23,6 +23,8 @@ import com.foodagent.app.core.agent.AgentForegroundNotifier
 import com.foodagent.app.core.agent.AgentForegroundService
 import com.foodagent.app.core.agent.AgentTurnRequest
 import com.foodagent.app.core.agent.AndroidAgentForegroundNotifier
+import com.foodagent.app.core.agent.AppDebugLogger
+import com.foodagent.app.core.agent.DebugLogStats
 import com.foodagent.app.core.agent.DiagnosticReportStore
 import com.foodagent.app.core.agent.OnDeviceAgentEngine
 import com.foodagent.app.core.agent.OpenAiCompatibleLlmClient
@@ -141,6 +143,7 @@ data class ChatUiState(
     val isRunningDiagnostics: Boolean = false,
     val cacheStats: CacheStats = CacheStats(),
     val hasDiagnosticReport: Boolean = false,
+    val debugLogStats: DebugLogStats = DebugLogStats(),
     val sessions: List<SessionThread> = emptyList(),
     val activeSessionId: String = newDraftId(),
     val isViewingArchivedSession: Boolean = false,
@@ -239,6 +242,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             val loadedConfig = repo.loadConfig()
+            AppDebugLogger.init(
+                appContext = appContext,
+                secretRedactor = { secretKeyStore.redact(it) },
+                initialEnabled = loadedConfig.debugModeEnabled
+            )
             val loadedPins = repo.loadPinnedShops()
             val loadedSessions = repo.loadAllSessions()
             val stats = withContext(Dispatchers.IO) { agentDb.getCacheStats() }
@@ -260,6 +268,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     dianpingLoginState = dpState,
                     cacheStats = stats,
                     hasDiagnosticReport = diagnosticStore.hasReport(),
+                    debugLogStats = AppDebugLogger.stats(),
                     pinnedShops = loadedPins,
                     sessions = loadedSessions
                 )
@@ -498,7 +507,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     xhsLoginState = xhsState,
                     dianpingLoginState = dpState,
                     cacheStats = stats,
-                    hasDiagnosticReport = diagnosticStore.hasReport()
+                    hasDiagnosticReport = diagnosticStore.hasReport(),
+                    debugLogStats = AppDebugLogger.stats()
                 )
             }
         }
@@ -545,6 +555,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         // Update UI state synchronously BEFORE launching disk IO so immediate callers
         // such as `runAllDiagnostics()` always read the freshly saved config and key state.
+        AppDebugLogger.setEnabled(sanitized.debugModeEnabled)
         _uiState.update {
             it.copy(
                 config = sanitized,
@@ -552,6 +563,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 llmApiKeyMasked = secretKeyStore.maskForUiDisplay(secretKeyStore.getLlmApiKey()),
                 hasAmapApiKey = secretKeyStore.hasAmapApiKey(),
                 amapApiKeyMasked = secretKeyStore.maskForUiDisplay(secretKeyStore.getAmapApiKey()),
+                debugLogStats = AppDebugLogger.stats(),
                 gpsNotice = null,
                 statusNotice = null
             )
@@ -679,6 +691,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 Triple(diagList, xhsState, dpState)
             }
 
+            results.first.forEach { d ->
+                AppDebugLogger.i("DIAG", "${d.id}=${d.status} msg=${d.message}")
+            }
             val stats = withContext(Dispatchers.IO) { agentDb.getCacheStats() }
             _uiState.update {
                 it.copy(
@@ -686,7 +701,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     diagnostics = results.first,
                     xhsLoginState = results.second,
                     dianpingLoginState = results.third,
-                    cacheStats = stats
+                    cacheStats = stats,
+                    debugLogStats = AppDebugLogger.stats()
                 )
             }
         }
@@ -724,6 +740,109 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun getSanitizedDiagnosticReportForCopy(): String {
         return secretKeyStore.redact(diagnosticStore.getLatestSanitizedReport())
+    }
+
+    fun setDebugModeEnabled(enabled: Boolean) {
+        val next = _uiState.value.config.copy(debugModeEnabled = enabled)
+        AppDebugLogger.setEnabled(enabled)
+        _uiState.update {
+            it.copy(
+                config = next,
+                debugLogStats = AppDebugLogger.stats()
+            )
+        }
+        viewModelScope.launch {
+            repo.saveConfig(next)
+        }
+    }
+
+    fun clearDebugLogs() {
+        AppDebugLogger.clear()
+        _uiState.update { it.copy(debugLogStats = AppDebugLogger.stats()) }
+    }
+
+    fun getDebugLogTextForViewer(filter: String): String {
+        return when (filter) {
+            "REPORT" -> getSanitizedDiagnosticReportForCopy()
+            "ERROR" -> AppDebugLogger.formatForViewer(categoryFilter = null, errorsOnly = true)
+            "ALL" -> AppDebugLogger.formatForViewer(categoryFilter = null, errorsOnly = false)
+            else -> AppDebugLogger.formatForViewer(categoryFilter = filter, errorsOnly = false)
+        }
+    }
+
+    fun suggestedDebugLogFilename(): String = AppDebugLogger.suggestedExportFilename()
+
+    fun shareFullDebugLogs(hostContext: Context, onFeedback: (String) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bundle = buildFullDebugBundleSync()
+                    val file = AppDebugLogger.writeExportBundleToCache(appContext, bundle)
+                    file to bundle.length
+                }
+            }
+            _uiState.update { it.copy(debugLogStats = AppDebugLogger.stats()) }
+            result.onSuccess { (file, chars) ->
+                val launched = AppDebugLogger.shareExportedFile(hostContext, file)
+                val kb = String.format(java.util.Locale.US, "%.1f", file.length() / 1024.0)
+                onFeedback(
+                    if (launched) {
+                        "已生成脱敏日志包（$kb KB / $chars 字），请在分享面板选择微信或文件保存"
+                    } else {
+                        "日志已写入 ${file.name}（$kb KB），但系统分享面板未能唤起，可点「保存到手机」"
+                    }
+                )
+            }.onFailure { err ->
+                AppDebugLogger.e("DEBUG", "shareFullDebugLogs failed", err)
+                onFeedback("导出日志失败：${err.message?.take(60) ?: "未知异常"}")
+            }
+        }
+    }
+
+    fun saveFullDebugLogsToUri(uri: Uri, onFeedback: (String) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bundle = buildFullDebugBundleSync()
+                    val bytes = bundle.toByteArray(Charsets.UTF_8)
+                    appContext.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    } ?: error("无法打开目标文件输出流")
+                    bytes.size
+                }
+            }
+            _uiState.update { it.copy(debugLogStats = AppDebugLogger.stats()) }
+            result.onSuccess { sizeBytes ->
+                val kb = String.format(java.util.Locale.US, "%.1f", sizeBytes / 1024.0)
+                onFeedback("已保存完整脱敏调试日志到手机（$kb KB），可直接发送给我排查问题")
+            }.onFailure { err ->
+                AppDebugLogger.e("DEBUG", "saveFullDebugLogsToUri failed", err)
+                onFeedback("保存日志失败：${err.message?.take(60) ?: "未知异常"}")
+            }
+        }
+    }
+
+    private fun buildFullDebugBundleSync(): String {
+        val state = _uiState.value
+        val stats = runCatching { agentDb.getCacheStats() }.getOrDefault(state.cacheStats)
+        return AppDebugLogger.buildFullDiagnosticBundle(
+            context = appContext,
+            config = state.config,
+            hasLlmKey = state.hasLlmApiKey,
+            llmKeyMasked = state.llmApiKeyMasked,
+            hasAmapKey = state.hasAmapApiKey,
+            amapKeyMasked = state.amapApiKeyMasked,
+            isKeyStoreEncrypted = state.isKeyStorePersistentEncrypted,
+            isIgnoringBattery = state.isIgnoringBatteryOptimizations,
+            xhsLogin = state.xhsLoginState,
+            dianpingLogin = state.dianpingLoginState,
+            cacheStats = stats,
+            diagnosticStore = diagnosticStore,
+            activeSessionId = state.activeSessionId,
+            messages = state.messages,
+            includeProcessLogcat = true
+        )
     }
 
     fun dismissStatusNotice() {

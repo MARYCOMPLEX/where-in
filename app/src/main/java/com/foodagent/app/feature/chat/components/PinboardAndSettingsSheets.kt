@@ -34,17 +34,20 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Hotel
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Visibility
@@ -94,6 +97,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.foodagent.app.R
+import com.foodagent.app.core.agent.DebugLogStats
 import com.foodagent.app.core.external.ExternalAppLauncher
 import com.foodagent.app.core.model.AppConfig
 import com.foodagent.app.core.model.CacheStats
@@ -867,6 +871,7 @@ fun SettingsBottomSheet(
     isRunningDiagnostics: Boolean,
     cacheStats: CacheStats,
     hasDiagnosticReport: Boolean,
+    debugLogStats: DebugLogStats,
     archivedSessions: List<SessionThread>,
     appUpdate: AppUpdateUiState,
     repoUrl: String,
@@ -886,6 +891,11 @@ fun SettingsBottomSheet(
     onClearToolCache: () -> Unit,
     onClearAllCaches: () -> Unit,
     onGetDiagnosticLogText: () -> String,
+    onToggleDebugMode: (Boolean) -> Unit,
+    onGetFilteredDebugLog: (String) -> String,
+    onShareDebugLogs: ((String) -> Unit) -> Unit,
+    onSaveDebugLogsToFile: () -> Unit,
+    onClearDebugLogs: () -> Unit,
     onPreviewArchivedSession: (String) -> Unit,
     onRestoreArchivedSession: (String) -> Unit,
     onPurgeArchivedSession: (String) -> Unit,
@@ -961,6 +971,7 @@ fun SettingsBottomSheet(
             webViewCooldownMs = cooldownMsInput.trim().toLongOrNull()?.coerceIn(0L, 10_000L) ?: config.webViewCooldownMs,
             userPreferences = userPreferences.trim(),
             attachRequestGpsOnce = config.attachRequestGpsOnce,
+            debugModeEnabled = config.debugModeEnabled,
             inputPricePer1MTokensYuan = inputPriceInput.trim().toDoubleOrNull()?.takeIf { it >= 0.0 },
             outputPricePer1MTokensYuan = outputPriceInput.trim().toDoubleOrNull()?.takeIf { it >= 0.0 }
         )
@@ -988,7 +999,7 @@ fun SettingsBottomSheet(
         "高德定位",
         "偏好",
         if (archivedSessions.isNotEmpty()) "归档 ${archivedSessions.size}" else "归档",
-        "诊断缓存",
+        if (config.debugModeEnabled) "诊断 ●" else "诊断缓存",
         if (appUpdate.hasUpdateBadge) "关于 ●" else "关于"
     )
 
@@ -1592,13 +1603,155 @@ fun SettingsBottomSheet(
                         }
                     }
 
-                    // Tab 5: 诊断缓存 (4-Item Diagnostics + SQLite Cache + Sanitized Log Viewer)
+                    // Tab 5: 诊断缓存 (Debug Mode + Full Log Export + 4-Item Diagnostics + SQLite Cache)
                     5 -> Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        // Debug Mode & Full Detailed Log Export Card
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (config.debugModeEnabled) CeladonSoft.copy(alpha = 0.65f) else CeladonCanvas)
+                                .border(
+                                    1.dp,
+                                    if (config.debugModeEnabled) CeladonPrimary.copy(alpha = 0.45f) else GlassBorder,
+                                    RoundedCornerShape(16.dp)
+                                )
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (config.debugModeEnabled) CeladonPrimary else PureWhite),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.BugReport,
+                                            contentDescription = null,
+                                            tint = if (config.debugModeEnabled) PureWhite else CeladonPrimary,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "详细调试模式（全链路日志）",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = InkPrimary
+                                        )
+                                        Text(
+                                            text = if (config.debugModeEnabled) {
+                                                "已开启 · 落盘 ${String.format(Locale.US, "%.1f", debugLogStats.fileSizeBytes / 1024.0)} KB · 内存 ${debugLogStats.memoryLineCount} 条"
+                                            } else {
+                                                "关闭时仅记异常 · 开启后记录 LLM/工具/WebView 快照"
+                                            },
+                                            fontSize = 10.5.sp,
+                                            color = if (config.debugModeEnabled) CeladonPrimary else InkMuted
+                                        )
+                                    }
+                                }
+                                Switch(
+                                    checked = config.debugModeEnabled,
+                                    onCheckedChange = { enabled ->
+                                        onToggleDebugMode(enabled)
+                                        feedbackBanner = if (enabled) {
+                                            "已开启详细调试模式：复现问题后点「分享导出」或「保存到手机」即可"
+                                        } else {
+                                            "已关闭详细调试模式（已录日志仍可导出）"
+                                        }
+                                    },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = PureWhite,
+                                        checkedTrackColor = CeladonPrimary
+                                    )
+                                )
+                            }
+
+                            Text(
+                                text = "导出包内置：① 设备与脱敏配置、② 近期调研报告、③ 会话与卡片摘要、④ 全链路详细事件与页面 DOM 快照、⑤ 本进程 Logcat 尾段；自动打码全部 API Key 与 Cookie。",
+                                fontSize = 10.5.sp,
+                                color = InkSecondary,
+                                lineHeight = 15.sp
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        onShareDebugLogs { msg -> feedbackBanner = msg }
+                                    },
+                                    modifier = Modifier.weight(1.15f).height(40.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = CeladonPrimary,
+                                        contentColor = PureWhite
+                                    )
+                                ) {
+                                    Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("分享导出日志", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = { onSaveDebugLogsToFile() },
+                                    modifier = Modifier.weight(1f).height(40.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp)
+                                ) {
+                                    Icon(Icons.Outlined.Download, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("保存到手机", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary, maxLines = 1)
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { diagnosticViewerText = onGetFilteredDebugLog("ALL") },
+                                    modifier = Modifier.weight(1.25f).height(36.dp),
+                                    shape = RoundedCornerShape(11.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp)
+                                ) {
+                                    Icon(Icons.Outlined.Description, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("在线筛选预览", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary, maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        onClearDebugLogs()
+                                        feedbackBanner = "已清空本地调试日志文件"
+                                    },
+                                    modifier = Modifier.weight(0.75f).height(36.dp),
+                                    shape = RoundedCornerShape(11.dp),
+                                    contentPadding = PaddingValues(horizontal = 6.dp)
+                                ) {
+                                    Text("清空日志", fontSize = 11.5.sp, color = InkSecondary, maxLines = 1)
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = GlassBorderSubtle)
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1866,7 +2019,9 @@ fun SettingsBottomSheet(
     diagnosticViewerText?.let { log ->
         DiagnosticLogViewerDialog(
             logText = log,
-            onDismiss = { diagnosticViewerText = null }
+            onDismiss = { diagnosticViewerText = null },
+            onLoadFilteredLog = onGetFilteredDebugLog,
+            onShareFullBundle = { onShareDebugLogs { msg -> feedbackBanner = msg } }
         )
     }
 
