@@ -15,7 +15,9 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.CancellationException
@@ -38,6 +40,7 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 data class ActiveWebViewChallenge(
     val callId: String,
@@ -257,6 +260,17 @@ class IsolatedWebViewEngine(
         appContext.getSharedPreferences(AUTH_META_PREFS, Context.MODE_PRIVATE)
 
     /**
+     * Creates an on-device private persistent store for internal XHS per-note `xsec_token`
+     * navigation parameters so cached `xhs_notes_search` note IDs remain accessible across app
+     * restarts. Never serialized to LLM payloads or logs.
+     */
+    fun createXhsNoteTokenStore(): XhsNoteTokenStore {
+        return SharedPrefsXhsNoteTokenStore(
+            appContext.getSharedPreferences(XHS_NOTE_TOKEN_PREFS, Context.MODE_PRIVATE)
+        )
+    }
+
+    /**
      * Returns an opaque SHA-256 fingerprint of the current auth cookie values for `platform`
      * (NEVER returns raw cookie strings) so QR login polling can detect a fresh post-scan session
      * even when a platform pre-populates an anonymous guest session cookie.
@@ -379,6 +393,8 @@ class IsolatedWebViewEngine(
             val resumeSignal = CompletableDeferred<ChallengeUserAction>()
 
             val pageFinishedSeen = AtomicBoolean(false)
+            val navigationStarted = AtomicBoolean(false)
+            val previousUrlRef = AtomicReference("")
             val latestProgress = AtomicInteger(0)
             val challengeEnteredOnRedirectUrl = AtomicBoolean(false)
 
@@ -387,6 +403,17 @@ class IsolatedWebViewEngine(
 
             receiversByCallId[callId] = { json ->
                 val msgType = json.optString("type")
+                Log.d(
+                    TAG,
+                    "[$normPlatform] msg type=$msgType notes=${json.optJSONArray("notes")?.length() ?: -1} " +
+                        "comments=${json.optJSONArray("comments")?.length() ?: -1} " +
+                        "shops=${json.optJSONArray("shops")?.length() ?: -1} " +
+                        "hasName=${json.optString("name").isNotBlank()} " +
+                        "unavail=${json.optBoolean("note_unavailable", false)} " +
+                        "empty=${json.optBoolean("explicit_empty", false)} " +
+                        "parserEmpty=${json.optBoolean("parser_empty", false)} " +
+                        "vw=${json.optInt("viewport_w", -1)} vh=${json.optInt("viewport_h", -1)}"
+                )
                 when (msgType) {
                     "challenge_required" -> {
                         if (phase == ExtractionPhase.LOADING_INITIAL && !challengeDetected.isCompleted) {
@@ -413,9 +440,20 @@ class IsolatedWebViewEngine(
                         val isolated = guard.shouldSuspendBridgeForUrl(url)
                         updateChallengeUrlIfMatching(callId, url, isolated)
 
-                        if (isPageFinished && url.startsWith("https://")) {
+                        if (!isPageFinished && url.startsWith("https://")) {
+                            navigationStarted.set(true)
+                            pageFinishedSeen.set(false)
+                            Log.d(TAG, "[$normPlatform] pageStarted ${redactUrlForLog(url)} challenge=$isRedirectChallenge")
+                        }
+
+                        val isFreshNavigationFinish = isPageFinished &&
+                            url.startsWith("https://") &&
+                            (navigationStarted.get() || url != previousUrlRef.get())
+
+                        if (isFreshNavigationFinish) {
                             pageFinishedSeen.set(true)
                             latestProgress.set(100)
+                            Log.d(TAG, "[$normPlatform] pageFinished ${redactUrlForLog(url)} challenge=$isRedirectChallenge isolated=$isolated")
                         }
 
                         when (phase) {
@@ -424,7 +462,7 @@ class IsolatedWebViewEngine(
                                     challengeDetected.complete(
                                         "平台触发安全验证 (${WebMessageOriginGuard.extractOriginFromUrl(url)})"
                                     )
-                                } else if (isPageFinished && !isolated && !resultDeferred.isCompleted) {
+                                } else if (isFreshNavigationFinish && !isolated && !resultDeferred.isCompleted) {
                                     webViewsByPlatform[normPlatform]?.let { activeWv ->
                                         activeWv.keepActiveInBackground()
                                         activeWv.evaluateJavascript(
@@ -447,7 +485,7 @@ class IsolatedWebViewEngine(
                                 }
                             }
                             ExtractionPhase.RESUMING_EXTRACTION -> {
-                                if (isPageFinished && !isolated && !resumedDeferred.isCompleted) {
+                                if (isFreshNavigationFinish && !isolated && !resumedDeferred.isCompleted) {
                                     webViewsByPlatform[normPlatform]?.let { activeWv ->
                                         activeWv.keepActiveInBackground()
                                         activeWv.evaluateJavascript(
@@ -466,7 +504,12 @@ class IsolatedWebViewEngine(
                         if (wv.parent == null) {
                             ensureOffscreenViewport(wv, normPlatform)
                         }
-                        wv.loadUrl(targetUrl)
+                        previousUrlRef.set(wv.url.orEmpty())
+                        navigationStarted.set(false)
+                        pageFinishedSeen.set(false)
+                        latestProgress.set(0)
+                        Log.d(TAG, "[$normPlatform] loadUrl ${redactUrlForLog(targetUrl)} hasQuery=${targetUrl.contains('?')}")
+                        loadUrlWithPlatformHeaders(wv, normPlatform, targetUrl)
                     }
                 }
 
@@ -479,6 +522,8 @@ class IsolatedWebViewEngine(
                     extractScriptJs = extractScriptJs,
                     execTimeoutMs = execTimeoutMs,
                     pageFinishedSeen = pageFinishedSeen,
+                    navigationStarted = navigationStarted,
+                    previousUrlRef = previousUrlRef,
                     latestProgress = latestProgress,
                     targetResult = resultDeferred,
                     targetChallenge = challengeDetected
@@ -571,10 +616,13 @@ class IsolatedWebViewEngine(
                     }
                     val currentUrl = webView.url.orEmpty()
                     if (userAction == ChallengeUserAction.USER_CLICKED_RETRY || guard.shouldSuspendBridgeForUrl(currentUrl)) {
+                        previousUrlRef.set(currentUrl)
+                        navigationStarted.set(false)
                         pageFinishedSeen.set(false)
                         latestProgress.set(0)
-                        webView.loadUrl(targetUrl)
+                        loadUrlWithPlatformHeaders(webView, normPlatform, targetUrl)
                     } else {
+                        navigationStarted.set(true)
                         pageFinishedSeen.set(true)
                         latestProgress.set(100)
                         webView.evaluateJavascript(
@@ -592,6 +640,8 @@ class IsolatedWebViewEngine(
                     extractScriptJs = extractScriptJs,
                     execTimeoutMs = execTimeoutMs,
                     pageFinishedSeen = pageFinishedSeen,
+                    navigationStarted = navigationStarted,
+                    previousUrlRef = previousUrlRef,
                     latestProgress = latestProgress,
                     targetResult = resumedDeferred,
                     targetChallenge = null
@@ -637,6 +687,8 @@ class IsolatedWebViewEngine(
         extractScriptJs: String,
         execTimeoutMs: Long,
         pageFinishedSeen: AtomicBoolean,
+        navigationStarted: AtomicBoolean,
+        previousUrlRef: AtomicReference<String>,
         latestProgress: AtomicInteger,
         targetResult: CompletableDeferred<JSONObject>,
         targetChallenge: CompletableDeferred<String>?
@@ -667,7 +719,7 @@ class IsolatedWebViewEngine(
                             curUrl.isBlank() || curUrl == "about:blank" -> {
                                 if (!retriedBlankLoad && elapsedMs >= BLANK_URL_RETRY_MS) {
                                     retriedBlankLoad = true
-                                    webView.loadUrl(targetUrl)
+                                    loadUrlWithPlatformHeaders(webView, normPlatform, targetUrl)
                                 }
                             }
                             targetChallenge != null && WebMessageOriginGuard.isChallengeUrl(normPlatform, curUrl) -> {
@@ -690,9 +742,14 @@ class IsolatedWebViewEngine(
                             }
                             curUrl.startsWith("https://") && !guard.shouldSuspendBridgeForUrl(curUrl) -> {
                                 offOriginTicks = 0
-                                val readyToProbe = pageFinishedSeen.get() ||
-                                    latestProgress.get() >= READY_PROGRESS_THRESHOLD ||
+                                val navCommitted = navigationStarted.get() ||
+                                    curUrl != previousUrlRef.get() ||
                                     elapsedMs >= EARLY_PROBE_FALLBACK_MS
+                                val readyToProbe = navCommitted && (
+                                    pageFinishedSeen.get() ||
+                                        latestProgress.get() >= READY_PROGRESS_THRESHOLD ||
+                                        elapsedMs >= EARLY_PROBE_FALLBACK_MS
+                                    )
                                 if (readyToProbe) {
                                     totalProbeTicks += 1
                                     if (pageFinishedSeen.get() || elapsedMs >= POST_READY_COUNT_START_MS) {
@@ -703,7 +760,7 @@ class IsolatedWebViewEngine(
                                     if (totalProbeTicks == 1 || isFinalProbe) {
                                         Log.d(
                                             TAG,
-                                            "[$normPlatform] probe tick=$totalProbeTicks postReady=$postReadyTicks final=$isFinalProbe progress=${latestProgress.get()} finished=${pageFinishedSeen.get()} bg=${!_isAppInForeground.value}"
+                                            "[$normPlatform] probe tick=$totalProbeTicks postReady=$postReadyTicks final=$isFinalProbe progress=${latestProgress.get()} finished=${pageFinishedSeen.get()} url=${redactUrlForLog(curUrl)} bg=${!_isAppInForeground.value}"
                                         )
                                     }
                                     webView.evaluateJavascript(
@@ -791,13 +848,13 @@ class IsolatedWebViewEngine(
             _activeChallenge.value = null
         }
 
-        val snapshot = webViewsByPlatform.values.toList()
+        val snapshot = webViewsByPlatform.entries.toList()
         val stopAction = {
-            snapshot.forEach { wv ->
+            snapshot.forEach { (platformKey, wv) ->
                 runCatching {
                     wv.stopLoading()
                     detachFromParent(wv)
-                    ensureOffscreenViewport(wv)
+                    ensureOffscreenViewport(wv, platformKey)
                 }
             }
         }
@@ -920,7 +977,7 @@ class IsolatedWebViewEngine(
             val cur = currentQueuedChallenge
             if (cur != null && cur.uiModel.callId == callId) {
                 detachFromParent(cur.uiModel.webView)
-                ensureOffscreenViewport(cur.uiModel.webView)
+                ensureOffscreenViewport(cur.uiModel.webView, cur.uiModel.platform)
                 (cur.uiModel.webView as? BackgroundCapableWebView)?.keepActiveInBackground()
                 if (cur.uiModel.isPreviewDemo && !activeCallIdByPlatform.containsKey(cur.uiModel.platform)) {
                     pageEventHandlersByPlatform.remove(cur.uiModel.platform)
@@ -961,11 +1018,54 @@ class IsolatedWebViewEngine(
             settings.mediaPlaybackRequiresUserGesture = true
             settings.userAgentString = if (isDesktopPlatform) {
                 // Desktop Chrome UA ensures xiaohongshu.com and account.dianping.com/pclogin render
-                // full PC QR-login SPAs instead of mobile H5 / "Open in App" screens.
+                // full PC two-column/QR-login SPAs instead of mobile H5 / "Open in App" screens.
                 DESKTOP_CHROME_USER_AGENT
             } else {
                 // Clean Mobile Chrome UA (without `; wv`) avoids embedded-webview H5 blocks on Dianping H5.
                 DIANPING_MOBILE_USER_AGENT
+            }
+            // Strip Android WebView's `X-Requested-With: <package>` header so sites do not treat
+            // this browser as an embedded mobile WebView.
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+                runCatching {
+                    WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
+                }
+            }
+            // Send genuine Desktop Chrome Client Hints (`Sec-CH-UA-Mobile: ?0`,
+            // `Sec-CH-UA-Platform: "Windows"`) so Xiaohongshu & Dianping PC pages never detect Android!
+            if (isDesktopPlatform && WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+                runCatching {
+                    val desktopMeta = UserAgentMetadata.Builder()
+                        .setBrandVersionList(
+                            listOf(
+                                UserAgentMetadata.BrandVersion.Builder()
+                                    .setBrand("Google Chrome")
+                                    .setMajorVersion("131")
+                                    .setFullVersion("131.0.6778.200")
+                                    .build(),
+                                UserAgentMetadata.BrandVersion.Builder()
+                                    .setBrand("Chromium")
+                                    .setMajorVersion("131")
+                                    .setFullVersion("131.0.6778.200")
+                                    .build(),
+                                UserAgentMetadata.BrandVersion.Builder()
+                                    .setBrand("Not_A Brand")
+                                    .setMajorVersion("24")
+                                    .setFullVersion("24.0.0.0")
+                                    .build()
+                            )
+                        )
+                        .setFullVersion("131.0.6778.200")
+                        .setPlatform("Windows")
+                        .setPlatformVersion("15.0.0")
+                        .setArchitecture("x86")
+                        .setBitness(64)
+                        .setModel("")
+                        .setMobile(false)
+                        .setWow64(false)
+                        .build()
+                    WebSettingsCompat.setUserAgentMetadata(settings, desktopMeta)
+                }
             }
             settings.allowFileAccess = false
             settings.allowContentAccess = false
@@ -1016,6 +1116,15 @@ class IsolatedWebViewEngine(
             }
         }
 
+        if (isDesktopPlatform && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            runCatching {
+                WebViewCompat.addDocumentStartJavaScript(
+                    wv,
+                    DESKTOP_VIEWPORT_SHIM_JS,
+                    DESKTOP_SHIM_ORIGINS
+                )
+            }
+        }
         ensureOffscreenViewport(wv, platform)
         wv.keepActiveInBackground()
         webViewsByPlatform[platform] = wv
@@ -1026,15 +1135,18 @@ class IsolatedWebViewEngine(
     private fun ensureOffscreenViewport(webView: WebView, platform: String = "") {
         runCatching {
             val isDesktop = isDesktopPoolKey(platform)
-            val viewportWidth = if (isDesktop) {
-                OFFSCREEN_DESKTOP_VIEWPORT_WIDTH
+            val density = appContext.resources.displayMetrics.density.coerceAtLeast(1f)
+            val (viewportWidth, viewportHeight) = if (isDesktop) {
+                // Scale desktop CSS viewport (1440x960) by display density so `window.innerWidth`
+                // stays >= 1280 CSS px on high-DPI phones & emulators (never dropping below XHS's
+                // mobile responsive breakpoint!).
+                val physW = (OFFSCREEN_DESKTOP_CSS_WIDTH * density).toInt()
+                    .coerceIn(OFFSCREEN_DESKTOP_CSS_WIDTH, MAX_OFFSCREEN_DESKTOP_PHYS_WIDTH)
+                val physH = (OFFSCREEN_DESKTOP_CSS_HEIGHT * density).toInt()
+                    .coerceIn(OFFSCREEN_DESKTOP_CSS_HEIGHT, MAX_OFFSCREEN_DESKTOP_PHYS_HEIGHT)
+                physW to physH
             } else {
-                OFFSCREEN_VIEWPORT_WIDTH
-            }
-            val viewportHeight = if (isDesktop) {
-                OFFSCREEN_DESKTOP_VIEWPORT_HEIGHT
-            } else {
-                OFFSCREEN_VIEWPORT_HEIGHT
+                OFFSCREEN_VIEWPORT_WIDTH to OFFSCREEN_VIEWPORT_HEIGHT
             }
             val widthSpec = View.MeasureSpec.makeMeasureSpec(viewportWidth, View.MeasureSpec.EXACTLY)
             val heightSpec = View.MeasureSpec.makeMeasureSpec(viewportHeight, View.MeasureSpec.EXACTLY)
@@ -1074,6 +1186,7 @@ class IsolatedWebViewEngine(
     companion object {
         private const val TAG = "WhereInWebView"
         private const val AUTH_META_PREFS = "wherein_platform_auth_meta"
+        private const val XHS_NOTE_TOKEN_PREFS = "wherein_xhs_note_tokens"
         private const val KEY_XHS_GUEST_FP = "xhs_guest_fp"
         private const val KEY_XHS_VERIFIED_FP = "xhs_verified_fp"
         const val BRIDGE_NAME = "FoodAgentEdgeBridge"
@@ -1086,6 +1199,47 @@ class IsolatedWebViewEngine(
         private const val DIANPING_MOBILE_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
+        private val DESKTOP_SHIM_ORIGINS: Set<String> = setOf(
+            "https://www.xiaohongshu.com",
+            "https://account.dianping.com",
+            "https://www.dianping.com"
+        )
+
+        /**
+         * Lightweight desktop-mode shim installed at document-start ONLY on desktop pool origins.
+         * Keeps `navigator.platform` as `Win32` and forces `<meta name="viewport">` to `width=1280`
+         * so Xiaohongshu / Dianping PC pages stay in genuine two-column desktop layout even when
+         * re-parented inside the verification dialog on narrow phone screens.
+         */
+        private val DESKTOP_VIEWPORT_SHIM_JS = """
+            (function() {
+              try {
+                Object.defineProperty(navigator, 'platform', {
+                  get: function() { return 'Win32'; },
+                  configurable: true
+                });
+              } catch (_) {}
+              function enforceDesktopViewport() {
+                try {
+                  var head = document.head || document.documentElement;
+                  if (!head) return;
+                  var meta = document.querySelector('meta[name="viewport"]');
+                  if (!meta) {
+                    meta = document.createElement('meta');
+                    meta.name = 'viewport';
+                    head.appendChild(meta);
+                  }
+                  var target = 'width=1280, user-scalable=yes';
+                  if (meta.getAttribute('content') !== target) {
+                    meta.setAttribute('content', target);
+                  }
+                } catch (_) {}
+              }
+              enforceDesktopViewport();
+              document.addEventListener('DOMContentLoaded', enforceDesktopViewport, { once: true });
+            })();
+        """.trimIndent()
+
         private const val INITIAL_POLL_DELAY_MS = 700L
         private const val POLL_INTERVAL_MS = 500L
         private const val BLANK_URL_RETRY_MS = 3_500L
@@ -1097,9 +1251,25 @@ class IsolatedWebViewEngine(
         private const val MAX_TOTAL_POLL_TICKS = 44
 
         private const val OFFSCREEN_VIEWPORT_WIDTH = 1080
-        private const val OFFSCREEN_DESKTOP_VIEWPORT_WIDTH = 1280
-        private const val OFFSCREEN_DESKTOP_VIEWPORT_HEIGHT = 960
         private const val OFFSCREEN_VIEWPORT_HEIGHT = 1920
+        private const val OFFSCREEN_DESKTOP_CSS_WIDTH = 1440
+        private const val OFFSCREEN_DESKTOP_CSS_HEIGHT = 960
+        private const val MAX_OFFSCREEN_DESKTOP_PHYS_WIDTH = 3840
+        private const val MAX_OFFSCREEN_DESKTOP_PHYS_HEIGHT = 2400
+
+        /**
+         * Redacts URLs for debug logs by stripping query parameters and fragments (preventing
+         * search keywords, `xsec_token`, or session params from ever reaching logcat).
+         */
+        fun redactUrlForLog(url: String): String {
+            if (url.isBlank()) return ""
+            return runCatching {
+                val uri = java.net.URI(url)
+                val origin = listOfNotNull(uri.scheme, uri.host?.let { "://$it" }).joinToString("")
+                val path = uri.rawPath.orEmpty().take(96)
+                "$origin$path"
+            }.getOrDefault(url.substringBefore('?').substringBefore('#').take(120))
+        }
 
         private val XHS_AUTH_COOKIE_KEYS = setOf("web_session", "id_token", "customer-sso-sid")
         private val DIANPING_AUTH_COOKIE_KEYS = setOf("dper", "token")
@@ -1110,7 +1280,15 @@ class IsolatedWebViewEngine(
 
         fun isDesktopPoolKey(key: String): Boolean {
             val low = key.lowercase()
-            return low.startsWith("xhs") || low.endsWith("_qr")
+            return low.startsWith("xhs") || low.startsWith("dianping") || low.endsWith("_qr")
+        }
+
+        private fun loadUrlWithPlatformHeaders(webView: WebView, normPlatform: String, url: String) {
+            if (normPlatform.startsWith("dianping")) {
+                webView.loadUrl(url, mapOf("Referer" to "https://www.dianping.com/"))
+            } else {
+                webView.loadUrl(url)
+            }
         }
 
         fun wrapProbeInvocation(extractScriptJs: String, isFinalProbe: Boolean): String {

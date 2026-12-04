@@ -9,6 +9,14 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-04
+
+### Fixed
+- **彻底修复小红书笔记评论抓取跳 `/404` 与误弹扫码窗**：在 `OnDeviceXhsRunner` 内新增私有持久化 `XhsNoteTokenStore`（零外泄，不进入模型载荷与日志），于 `xhs_notes_search` 时同步从 `window.__INITIAL_STATE__`（严格跳过用户/评论节点）与 DOM 卡片链接提取笔记级 `xsec_token`/`xsec_source`，访问评论页时自动拼装 `/explore/<note_id>?xsec_token=...&xsec_source=...`；合并状态树与 PC 评论区 DOM（含子回复与笔记正文摘录），优先拦截 `/404` 笔记不可浏览页并驱逐失效令牌，彻底移除裸 `.qrcode-img` 误报。
+- **消除 Android WebView 移动端特征检测与切页抢跑**：在 `IsolatedWebViewEngine` 全面接入 `WebSettingsCompat.setUserAgentMetadata`（发送真实 Windows Desktop Chrome Client Hints `Sec-CH-UA-Mobile: ?0`）与 `setRequestedWithHeaderOriginAllowList(emptySet())` 剥离 `X-Requested-With`；按 `displayMetrics.density` 将离屏桌面视口换算为真实 `1440×960` CSS 像素并注入文档起始 `viewport`（`width=1280`）与 `Win32` 平台标识，彻底杜绝小红书/大众点评回退移动端底部导航栏；同步修复 `onPageStarted`/`onPageFinished` 旧页抢跑探测并增加脱敏诊断日志。
+- **全面修复大众点评搜店与门店详情解析（`PARSER_EMPTY`）**：将大众点评采集通道统一升级至 PC 桌面端（`www.dianping.com` + `Referer: https://www.dianping.com/`），内置 128+ 城市 `city_id` 自动映射与 `%20` 路径编码（`/search/keyword/{city_id}/10_{kw}` 与 `/shop/{shop_id}`）；搜店探针切至 PC SSR `#shop-all-list li` 并等待 HTML 解析完成避免流式半包早退；详情探针优先解析 `window.__xhrCache__`（`unify/shop.bin`、`shopinfo`、`rankinfo`）并优化推荐菜叶子选择器，杜绝多菜拼接。
+- **平滑升级旧版搜索缓存**：为 `xhs_notes_search` 缓存信封引入 `xhs_token_schema=2` 校验，从 `v1.3.0` 覆盖升级后自动刷新旧版无令牌缓存，无需手动清缓存或重新登录。
+
 ## [1.3.0] - 2026-12-04
 
 ### Added
@@ -48,7 +56,8 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - **内置 13 个端侧 MCP 工具（`core/tools/` + `core/edge/`）**：高德 5 项地理路网 + `LocalTimeEngine` 防打烊引擎、携程酒店搜索与详情、小红书与大众点评一等公民只读提取及 SQLite 本地历史检索（禁用 FTS5）。
 - **加密存储与单元测试**：`SecretKeyStore`（`EncryptedSharedPreferences` 精确同源隔离 + 全局脱敏）、`LocalAgentDatabase`（TTL + 1000 条 LRU）及 10 套 JVM 单元测试。
 
-[Unreleased]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/MARYCOMPLEX/where-in/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/MARYCOMPLEX/where-in/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/MARYCOMPLEX/where-in/compare/v1.0.0...v1.1.0

@@ -210,6 +210,7 @@ class WebMessageOriginGuard(
                 "verify.meituan.com",
                 "passport.meituan.com",
                 "account.dianping.com",
+                "maccount.dianping.com",
                 "mlogin.dianping.com",
                 "passport.dianping.com",
                 "smslogin",

@@ -1023,9 +1023,22 @@ object ToolObservationFormatter {
     private fun formatXhsComments(payload: JSONObject, idOf: (String, Int) -> String): String {
         val comments = payload.optJSONArray("comments") ?: JSONArray()
         val noteId = payload.optString("note_id")
-        if (comments.length() == 0) return "小红书笔记 $noteId 暂无公开评论。"
+        val noteTitle = payload.optString("note_title").trim().take(120)
+        val noteDesc = payload.optString("note_desc").trim().take(360)
+        if (comments.length() == 0) {
+            if (noteDesc.isNotEmpty() || noteTitle.isNotEmpty()) {
+                val inner = StringBuilder()
+                inner.appendLine("小红书笔记 [${idOf("n", 0)}](note_id=$noteId) 暂无公开评论。")
+                if (noteTitle.isNotEmpty()) inner.appendLine("标题：$noteTitle")
+                if (noteDesc.isNotEmpty()) inner.appendLine("正文：$noteDesc")
+                return wrapUntrusted("xhs", inner.toString())
+            }
+            return "小红书笔记 $noteId 暂无公开评论。"
+        }
         val inner = StringBuilder()
         inner.appendLine("小红书笔记 [${idOf("n", 0)}](note_id=$noteId) 食客评论（共 ${comments.length()} 条）：")
+        if (noteTitle.isNotEmpty()) inner.appendLine("标题：$noteTitle")
+        if (noteDesc.isNotEmpty()) inner.appendLine("正文摘录：$noteDesc")
         for (i in 0 until minOf(comments.length(), 20)) {
             val c = comments.optJSONObject(i) ?: continue
             val likes = c.optInt("likes", c.optInt("like_count", 0))

@@ -134,15 +134,21 @@ class OnDeviceToolRegistry(
                         ToolStatus.valueOf(restored.optString("status", ToolStatus.OK_WITH_DATA.name))
                     }.getOrDefault(ToolStatus.OK_WITH_DATA)
                     val cachedFacts = restored.optJSONObject("factPayload") ?: JSONObject()
-                    context.onProgress(ToolProgressEvent.Info("命中本地缓存：$normName"))
-                    return buildResult(
-                        toolName = normName,
-                        status = cachedStatus,
-                        factPayload = cachedFacts,
-                        cacheHit = true,
-                        usedCurrentGps = false,
-                        startMs = startMs
-                    )
+                    val cachedSchema = restored.optInt("xhs_token_schema", 0)
+                    val stalePreTokenCache = normName == ToolNames.XHS_NOTES_SEARCH &&
+                        cachedStatus == ToolStatus.OK_WITH_DATA &&
+                        cachedSchema < XHS_SEARCH_TOKEN_CACHE_SCHEMA
+                    if (!stalePreTokenCache) {
+                        context.onProgress(ToolProgressEvent.Info("命中本地缓存：$normName"))
+                        return buildResult(
+                            toolName = normName,
+                            status = cachedStatus,
+                            factPayload = cachedFacts,
+                            cacheHit = true,
+                            usedCurrentGps = false,
+                            startMs = startMs
+                        )
+                    }
                 }
             }
         }
@@ -216,6 +222,9 @@ class OnDeviceToolRegistry(
                 val envelope = JSONObject().apply {
                     put("status", liveResult.status.name)
                     put("factPayload", liveResult.factPayload)
+                    if (normName == ToolNames.XHS_NOTES_SEARCH) {
+                        put("xhs_token_schema", XHS_SEARCH_TOKEN_CACHE_SCHEMA)
+                    }
                 }
                 cacheStore.putToolCache(
                     cacheKey = cacheKey,
@@ -492,12 +501,16 @@ class OnDeviceToolRegistry(
         if (toolName == ToolNames.XHS_NOTE_COMMENTS && output.resultStatus == "ok_with_data") {
             val noteId = factPayload.optString("note_id")
             val comments = factPayload.optJSONArray("comments") ?: JSONArray()
+            val noteTitle = factPayload.optString("note_title").trim()
+            val noteDesc = factPayload.optString("note_desc").trim()
             if (!factPayload.has("notes")) {
                 factPayload.put(
                     "notes",
                     JSONArray().put(
                         JSONObject().apply {
                             put("note_id", noteId)
+                            if (noteTitle.isNotEmpty()) put("title", noteTitle)
+                            if (noteDesc.isNotEmpty()) put("sanitized_text", noteDesc)
                             put("comments", comments)
                         }
                     )
@@ -547,15 +560,16 @@ class OnDeviceToolRegistry(
             }
             "unavailable" -> {
                 val isParserEmpty = output.errorCode == "PARSER_EMPTY"
+                val isNoteUnavailable = output.errorCode == "XHS_NOTE_UNAVAILABLE"
                 buildResult(
                     toolName = toolName,
                     status = ToolStatus.UNAVAILABLE,
                     factPayload = factPayload,
                     errorCode = if (isParserEmpty) ToolErrorCode.PARSER_EMPTY.name else output.errorCode,
-                    errorMessage = if (isParserEmpty) {
-                        "${platformLabel}页面未提取到公开内容（可能改版或加载未就绪，未写入缓存）"
-                    } else {
-                        "${platformLabel}暂不可用（${output.errorCode ?: "UNAVAILABLE"}）"
+                    errorMessage = when {
+                        isNoteUnavailable -> "${platformLabel}该笔记当前不可浏览或访问令牌已失效（请换一篇笔记重试，未写入缓存）"
+                        isParserEmpty -> "${platformLabel}页面未提取到公开内容（可能改版或加载未就绪，未写入缓存）"
+                        else -> "${platformLabel}暂不可用（${output.errorCode ?: "UNAVAILABLE"}）"
                     },
                     pausedWaitMs = output.pausedWaitMs,
                     startMs = startMs
@@ -749,6 +763,7 @@ class OnDeviceToolRegistry(
         const val TTL_CTRIP_DETAIL_MS = 6L * 3600L * 1000L         // 6 hours
         const val TTL_WEBVIEW_DATA_MS = 3L * 24L * 3600L * 1000L   // 3 days
         const val TTL_WEBVIEW_EXPLICIT_EMPTY_MS = 2L * 3600L * 1000L // 2 hours
+        private const val XHS_SEARCH_TOKEN_CACHE_SCHEMA = 2
 
         fun createDefault(
             cacheStore: AgentCacheStore,
@@ -761,7 +776,11 @@ class OnDeviceToolRegistry(
                 amapClient = AmapClient(secretKeyStore = secretKeyStore),
                 timeEngine = LocalTimeEngine(),
                 ctripClient = CtripClient(),
-                xhsRunner = OnDeviceXhsRunner(driver = driver, enableInternalCache = false),
+                xhsRunner = OnDeviceXhsRunner(
+                    driver = driver,
+                    enableInternalCache = false,
+                    noteTokenStore = webViewEngine.createXhsNoteTokenStore()
+                ),
                 dianpingRunner = OnDeviceDianpingRunner(driver = driver, enableInternalCache = false),
                 localHistoryTool = LocalHistoryTool(cacheStore = cacheStore),
                 webViewEngine = webViewEngine,

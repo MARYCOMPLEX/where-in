@@ -21,8 +21,8 @@ class PlatformQrLoginControllerTest {
         assertEquals("dianping_qr", IsolatedWebViewEngine.desktopQrPoolKey("dianping"))
         assertTrue(IsolatedWebViewEngine.isDesktopPoolKey("xhs"))
         assertTrue(IsolatedWebViewEngine.isDesktopPoolKey("xhs_qr"))
+        assertTrue(IsolatedWebViewEngine.isDesktopPoolKey("dianping"))
         assertTrue(IsolatedWebViewEngine.isDesktopPoolKey("dianping_qr"))
-        assertFalse(IsolatedWebViewEngine.isDesktopPoolKey("dianping"))
 
         assertTrue(IsolatedWebViewEngine.hasAuthCookieInHeader("xhs_qr", "a1=123; web_session=real_tok"))
         assertTrue(IsolatedWebViewEngine.hasAuthCookieInHeader("dianping_qr", "_lxsdk=abc; dper=real_dper"))
