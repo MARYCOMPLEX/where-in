@@ -4,11 +4,20 @@ import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -328,9 +337,24 @@ fun ChatScreen(viewModel: ChatViewModel) {
 
     val lastMsgContentLen = uiState.messages.lastOrNull()?.content?.length ?: 0
     val lastMsgToolCount = uiState.messages.lastOrNull()?.tools?.size ?: 0
-    LaunchedEffect(uiState.messages.size, lastMsgContentLen, lastMsgToolCount) {
+    LaunchedEffect(uiState.messages.size) {
         if (uiState.messages.isNotEmpty() && workspacePagerState.currentPage == 0) {
-            listState.animateScrollToItem(uiState.messages.lastIndex)
+            val headerOffset = if (!conversationMapBundle.isEmpty) 1 else 0
+            listState.animateScrollToItem((uiState.messages.lastIndex + headerOffset).coerceAtLeast(0))
+        }
+    }
+    LaunchedEffect(lastMsgContentLen, lastMsgToolCount) {
+        if (uiState.messages.isNotEmpty() && workspacePagerState.currentPage == 0 && uiState.isStreaming) {
+            delay(90L)
+            if (!listState.isScrollInProgress) {
+                val layout = listState.layoutInfo
+                val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: 0
+                val isNearBottom = layout.totalItemsCount <= 2 || lastVisible >= layout.totalItemsCount - 2
+                if (isNearBottom) {
+                    val headerOffset = if (!conversationMapBundle.isEmpty) 1 else 0
+                    listState.animateScrollToItem((uiState.messages.lastIndex + headerOffset).coerceAtLeast(0))
+                }
+            }
         }
     }
 
@@ -408,153 +432,162 @@ fun ChatScreen(viewModel: ChatViewModel) {
                     contentAlignment = Alignment.TopCenter
                 ) {
                     Box(modifier = contentColumnMod) {
-                        if (uiState.messages.isEmpty()) {
-                            EmptyWelcomeState(
-                                modelReady = uiState.hasLlmApiKey,
-                                statusText = modelStatusSubtext,
-                                latestSession = uiState.activeSessions.firstOrNull(),
-                                topContentPadding = topChromeDp + 8.dp,
-                                bottomContentPadding = bottomChromeDp + 16.dp,
-                                onOpenSettings = { openSettingsAt(1) },
-                                onResumeSession = { sid -> viewModel.selectSession(sid) },
-                                onPromptSelected = { prompt ->
-                                    if (!uiState.hasLlmApiKey) {
-                                        showMissingKeyDialog = true
-                                    } else {
-                                        viewModel.sendMessage(prompt)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            HorizontalPager(
-                                state = workspacePagerState,
-                                modifier = Modifier.fillMaxSize()
-                            ) { page ->
-                                when (page) {
-                                    // Tab 0: 综述 (Multi-turn conversation + Panoramic Map Entry Banner + Non-card Token Footer)
-                                    0 -> LazyColumn(
-                                        state = listState,
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentPadding = PaddingValues(
-                                            start = screenSpec.safeStartPadding,
-                                            end = screenSpec.safeEndPadding,
-                                            top = topChromeDp + 10.dp,
-                                            bottom = bottomChromeDp + if (uiState.undoEvent != null) 82.dp else 20.dp
-                                        ),
-                                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                                    ) {
-                                        if (!conversationMapBundle.isEmpty) {
-                                            item(key = "conv_map_banner") {
-                                                ConversationPanoramicMapBanner(
-                                                    bundle = conversationMapBundle,
-                                                    onOpenMap = {
-                                                        mapLaunchSpec = MapLaunchSpec(
-                                                            scope = MapScope.CONVERSATION,
-                                                            backLabel = "返回对话",
-                                                            returnToPinboardOnBack = false
-                                                        )
-                                                    }
-                                                )
+                        AnimatedContent(
+                            targetState = uiState.messages.isEmpty(),
+                            transitionSpec = {
+                                (fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 28 }) togetherWith
+                                    fadeOut(tween(150))
+                            },
+                            label = "welcome_to_workspace_transition"
+                        ) { isEmpty ->
+                            if (isEmpty) {
+                                EmptyWelcomeState(
+                                    modelReady = uiState.hasLlmApiKey,
+                                    statusText = modelStatusSubtext,
+                                    latestSession = uiState.activeSessions.firstOrNull(),
+                                    topContentPadding = topChromeDp + 8.dp,
+                                    bottomContentPadding = bottomChromeDp + 16.dp,
+                                    onOpenSettings = { openSettingsAt(1) },
+                                    onResumeSession = { sid -> viewModel.selectSession(sid) },
+                                    onPromptSelected = { prompt ->
+                                        if (!uiState.hasLlmApiKey) {
+                                            showMissingKeyDialog = true
+                                        } else {
+                                            viewModel.sendMessage(prompt)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                HorizontalPager(
+                                    state = workspacePagerState,
+                                    modifier = Modifier.fillMaxSize()
+                                ) { page ->
+                                    when (page) {
+                                        // Tab 0: 综述 (Multi-turn conversation + Panoramic Map Entry Banner + Non-card Token Footer)
+                                        0 -> LazyColumn(
+                                            state = listState,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentPadding = PaddingValues(
+                                                start = screenSpec.safeStartPadding,
+                                                end = screenSpec.safeEndPadding,
+                                                top = topChromeDp + 10.dp,
+                                                bottom = bottomChromeDp + if (uiState.undoEvent != null) 82.dp else 20.dp
+                                            ),
+                                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                                        ) {
+                                            if (!conversationMapBundle.isEmpty) {
+                                                item(key = "conv_map_banner") {
+                                                    ConversationPanoramicMapBanner(
+                                                        bundle = conversationMapBundle,
+                                                        onOpenMap = {
+                                                            mapLaunchSpec = MapLaunchSpec(
+                                                                scope = MapScope.CONVERSATION,
+                                                                backLabel = "返回对话",
+                                                                returnToPinboardOnBack = false
+                                                            )
+                                                        }
+                                                    )
+                                                }
+                                            }
+
+                                            items(uiState.messages, key = { it.id }) { message ->
+                                                if (message.role == MessageRole.USER) {
+                                                    UserMessageBubble(message.content)
+                                                } else {
+                                                    AssistantOverviewTurnBlock(
+                                                        message = message,
+                                                        onJumpToShops = {
+                                                            scope.launch { workspacePagerState.animateScrollToPage(1) }
+                                                        },
+                                                        onJumpToHotels = {
+                                                            scope.launch { workspacePagerState.animateScrollToPage(2) }
+                                                        },
+                                                        onJumpToItinerary = {
+                                                            scope.launch { workspacePagerState.animateScrollToPage(3) }
+                                                        }
+                                                    )
+                                                }
                                             }
                                         }
 
-                                        items(uiState.messages, key = { it.id }) { message ->
-                                            if (message.role == MessageRole.USER) {
-                                                UserMessageBubble(message.content)
-                                            } else {
-                                                AssistantOverviewTurnBlock(
-                                                    message = message,
-                                                    onJumpToShops = {
-                                                        scope.launch { workspacePagerState.animateScrollToPage(1) }
-                                                    },
-                                                    onJumpToHotels = {
-                                                        scope.launch { workspacePagerState.animateScrollToPage(2) }
-                                                    },
-                                                    onJumpToItinerary = {
-                                                        scope.launch { workspacePagerState.animateScrollToPage(3) }
-                                                    }
+                                        // Tab 1: 门店 (Category-filtered restaurant cards)
+                                        1 -> Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .verticalScroll(rememberScrollState())
+                                                .padding(
+                                                    start = screenSpec.safeStartPadding,
+                                                    end = screenSpec.safeEndPadding,
+                                                    top = topChromeDp + 10.dp,
+                                                    bottom = bottomChromeDp + 24.dp
                                                 )
-                                            }
+                                        ) {
+                                            RestaurantCardsSection(
+                                                restaurants = allRestaurants,
+                                                pinnedShops = uiState.pinnedShops,
+                                                onTogglePin = { viewModel.togglePinShop(it) },
+                                                onInspectShop = { viewModel.openShopDetail(it) }
+                                            )
                                         }
-                                    }
 
-                                    // Tab 1: 门店 (Category-filtered restaurant cards)
-                                    1 -> Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .verticalScroll(rememberScrollState())
-                                            .padding(
-                                                start = screenSpec.safeStartPadding,
-                                                end = screenSpec.safeEndPadding,
-                                                top = topChromeDp + 10.dp,
-                                                bottom = bottomChromeDp + 24.dp
+                                        // Tab 2: 酒店 (Ctrip hotel cards -> Pin as Origin Hotel, NEVER auto-send LLM!)
+                                        2 -> Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .verticalScroll(rememberScrollState())
+                                                .padding(
+                                                    start = screenSpec.safeStartPadding,
+                                                    end = screenSpec.safeEndPadding,
+                                                    top = topChromeDp + 10.dp,
+                                                    bottom = bottomChromeDp + 24.dp
+                                                )
+                                        ) {
+                                            HotelsTabSection(
+                                                hotels = allHotels,
+                                                matrixCells = allMatrixCells,
+                                                pinnedHotel = uiState.pinnedHotel,
+                                                onRequestPinHotel = handleRequestPinHotel,
+                                                onRequestExternalJump = { activeExternalJump = it }
                                             )
-                                    ) {
-                                        RestaurantCardsSection(
-                                            restaurants = allRestaurants,
-                                            pinnedShops = uiState.pinnedShops,
-                                            onTogglePin = { viewModel.togglePinShop(it) },
-                                            onInspectShop = { viewModel.openShopDetail(it) }
-                                        )
-                                    }
+                                        }
 
-                                    // Tab 2: 酒店 (Ctrip hotel cards -> Pin as Origin Hotel, NEVER auto-send LLM!)
-                                    2 -> Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .verticalScroll(rememberScrollState())
-                                            .padding(
-                                                start = screenSpec.safeStartPadding,
-                                                end = screenSpec.safeEndPadding,
-                                                top = topChromeDp + 10.dp,
-                                                bottom = bottomChromeDp + 24.dp
+                                        // Tab 3: 行程 (3 sub-segments: 时间轴 / 高德路段 / 通勤矩阵)
+                                        3 -> Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .verticalScroll(rememberScrollState())
+                                                .padding(
+                                                    start = screenSpec.safeStartPadding,
+                                                    end = screenSpec.safeEndPadding,
+                                                    top = topChromeDp + 10.dp,
+                                                    bottom = bottomChromeDp + 24.dp
+                                                )
+                                        ) {
+                                            ItineraryTabSection(
+                                                plan = latestItineraryPlan,
+                                                allMarkers = conversationMapBundle.markers,
+                                                onRequestNavigate = { activeNavigationTarget = it }
                                             )
-                                    ) {
-                                        HotelsTabSection(
-                                            hotels = allHotels,
-                                            matrixCells = allMatrixCells,
-                                            pinnedHotel = uiState.pinnedHotel,
-                                            onRequestPinHotel = handleRequestPinHotel,
-                                            onRequestExternalJump = { activeExternalJump = it }
-                                        )
-                                    }
+                                        }
 
-                                    // Tab 3: 行程 (3 sub-segments: 时间轴 / 高德路段 / 通勤矩阵)
-                                    3 -> Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .verticalScroll(rememberScrollState())
-                                            .padding(
-                                                start = screenSpec.safeStartPadding,
-                                                end = screenSpec.safeEndPadding,
-                                                top = topChromeDp + 10.dp,
-                                                bottom = bottomChromeDp + 24.dp
+                                        // Tab 4: 口碑 (2 sub-segments: 双面争议 / 小红书点评原帖)
+                                        else -> Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .verticalScroll(rememberScrollState())
+                                                .padding(
+                                                    start = screenSpec.safeStartPadding,
+                                                    end = screenSpec.safeEndPadding,
+                                                    top = topChromeDp + 10.dp,
+                                                    bottom = bottomChromeDp + 24.dp
+                                                )
+                                        ) {
+                                            EvidenceAndControversySection(
+                                                controversies = allControversies,
+                                                evidence = allEvidence
                                             )
-                                    ) {
-                                        ItineraryTabSection(
-                                            plan = latestItineraryPlan,
-                                            allMarkers = conversationMapBundle.markers,
-                                            onRequestNavigate = { activeNavigationTarget = it }
-                                        )
-                                    }
-
-                                    // Tab 4: 口碑 (2 sub-segments: 双面争议 / 小红书点评原帖)
-                                    else -> Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .verticalScroll(rememberScrollState())
-                                            .padding(
-                                                start = screenSpec.safeStartPadding,
-                                                end = screenSpec.safeEndPadding,
-                                                top = topChromeDp + 10.dp,
-                                                bottom = bottomChromeDp + 24.dp
-                                            )
-                                    ) {
-                                        EvidenceAndControversySection(
-                                            controversies = allControversies,
-                                            evidence = allEvidence
-                                        )
+                                        }
                                     }
                                 }
                             }
@@ -580,6 +613,12 @@ fun ChatScreen(viewModel: ChatViewModel) {
                     Column(
                         modifier = Modifier
                             .then(if (isCenteredWide) Modifier.widthIn(max = 720.dp) else Modifier.fillMaxWidth())
+                            .animateContentSize(
+                                animationSpec = spring(
+                                    dampingRatio = 0.88f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
                             .onGloballyPositioned { topChromeHeightPx = it.size.height },
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -719,7 +758,11 @@ fun ChatScreen(viewModel: ChatViewModel) {
                         }
 
                         // Floating 5-Tab Sliding Liquid Glass Workspace Bar (when conversation active)
-                        if (uiState.messages.isNotEmpty()) {
+                        AnimatedVisibility(
+                            visible = uiState.messages.isNotEmpty(),
+                            enter = fadeIn(tween(220)) + expandVertically(),
+                            exit = fadeOut(tween(150)) + shrinkVertically()
+                        ) {
                             WorkspaceTabBar(
                                 currentPage = workspacePagerState.currentPage,
                                 continuousPagePosition = workspacePagerState.currentPage + workspacePagerState.currentPageOffsetFraction,
@@ -1004,71 +1047,81 @@ fun ChatScreen(viewModel: ChatViewModel) {
     // =========================================================================
     // Full-Screen Dual-Mode Map Explorer (Mode A: 对话全部 / Mode B: 我的预选子集)
     // =========================================================================
-    val activeMapLaunch = mapLaunchSpec
-    if (activeMapLaunch != null) {
-        DualModeMapExplorerDialog(
-            conversationBundle = conversationMapBundle,
-            pinnedShops = uiState.pinnedShops,
-            initialScope = activeMapLaunch.scope,
-            backLabel = activeMapLaunch.backLabel,
-            initialSelectedMarkerId = activeMapLaunch.selectedMarkerId,
-            weather = latestWeather,
-            userLocationGcj02 = uiState.mapUserLocationGcj02,
-            onRequestUserLocation = requestMapUserLocation,
-            onTogglePinMarker = handleRequestPinMarker,
-            onInspectMarkerShop = { marker ->
-                val norm = ShopHashUtils.normalizeDedupKey(marker.name)
-                if (SpatialMarkerHelper.normalizeKind(marker.kind) == "hotel") {
-                    mapLaunchSpec = null
-                    scope.launch { workspacePagerState.animateScrollToPage(2) }
-                } else {
-                    val matchedPin = uiState.pinnedShops.firstOrNull {
-                        it.id == marker.id || (norm.isNotEmpty() && ShopHashUtils.normalizeDedupKey(it.name) == norm)
+    var retainedMapLaunch by remember { mutableStateOf<MapLaunchSpec?>(null) }
+    if (mapLaunchSpec != null) {
+        retainedMapLaunch = mapLaunchSpec
+    }
+    AnimatedVisibility(
+        visible = mapLaunchSpec != null,
+        enter = fadeIn(tween(200)) + slideInVertically(tween(240)) { it / 18 },
+        exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 18 }
+    ) {
+        val activeMapLaunch = mapLaunchSpec ?: retainedMapLaunch
+        if (activeMapLaunch != null) {
+            DualModeMapExplorerDialog(
+                conversationBundle = conversationMapBundle,
+                pinnedShops = uiState.pinnedShops,
+                initialScope = activeMapLaunch.scope,
+                backLabel = activeMapLaunch.backLabel,
+                initialSelectedMarkerId = activeMapLaunch.selectedMarkerId,
+                weather = latestWeather,
+                userLocationGcj02 = uiState.mapUserLocationGcj02,
+                onRequestUserLocation = requestMapUserLocation,
+                onTogglePinMarker = handleRequestPinMarker,
+                onInspectMarkerShop = { marker ->
+                    val norm = ShopHashUtils.normalizeDedupKey(marker.name)
+                    if (SpatialMarkerHelper.normalizeKind(marker.kind) == "hotel") {
+                        mapLaunchSpec = null
+                        scope.launch { workspacePagerState.animateScrollToPage(2) }
+                    } else {
+                        val matchedPin = uiState.pinnedShops.firstOrNull {
+                            it.id == marker.id || (norm.isNotEmpty() && ShopHashUtils.normalizeDedupKey(it.name) == norm)
+                        }
+                        val matchedShop = allRestaurants.firstOrNull {
+                            it.id == marker.id || (norm.isNotEmpty() && ShopHashUtils.normalizeDedupKey(it.name) == norm)
+                        } ?: RestaurantCard(
+                            id = marker.id,
+                            rank = marker.order ?: 1,
+                            name = marker.name,
+                            category = marker.badge,
+                            rating = marker.rating,
+                            averagePrice = marker.price.takeIf { it.isNotBlank() },
+                            address = marker.address,
+                            openingHours = marker.openingHours,
+                            tel = marker.tel,
+                            lat = marker.lat,
+                            lng = marker.lng,
+                            coverUrl = matchedPin?.coverUrl,
+                            photoUrls = listOfNotNull(matchedPin?.coverUrl)
+                        )
+                        mapLaunchSpec = null
+                        viewModel.openShopDetail(matchedShop)
                     }
-                    val matchedShop = allRestaurants.firstOrNull {
-                        it.id == marker.id || (norm.isNotEmpty() && ShopHashUtils.normalizeDedupKey(it.name) == norm)
-                    } ?: RestaurantCard(
-                        id = marker.id,
-                        rank = marker.order ?: 1,
-                        name = marker.name,
-                        category = marker.badge,
-                        rating = marker.rating,
-                        averagePrice = marker.price.takeIf { it.isNotBlank() },
-                        address = marker.address,
-                        openingHours = marker.openingHours,
-                        tel = marker.tel,
-                        lat = marker.lat,
-                        lng = marker.lng,
-                        coverUrl = matchedPin?.coverUrl,
-                        photoUrls = listOfNotNull(matchedPin?.coverUrl)
-                    )
+                },
+                onRequestNavigate = { activeNavigationTarget = it },
+                onOpenPinboardFromMap = {
                     mapLaunchSpec = null
-                    viewModel.openShopDetail(matchedShop)
-                }
-            },
-            onRequestNavigate = { activeNavigationTarget = it },
-            onOpenPinboardFromMap = {
-                mapLaunchSpec = null
-                showPinboardSheet = true
-            },
-            onJumpToMessageInChat = { msgId ->
-                scope.launch {
-                    workspacePagerState.animateScrollToPage(0)
-                    val targetIdx = uiState.messages.indexOfFirst { it.id == msgId }
-                    if (targetIdx >= 0) {
-                        val headerOffset = if (!conversationMapBundle.isEmpty) 1 else 0
-                        listState.animateScrollToItem(targetIdx + headerOffset)
-                    }
-                }
-            },
-            onDismiss = {
-                val returnToPin = activeMapLaunch.returnToPinboardOnBack
-                mapLaunchSpec = null
-                if (returnToPin) {
                     showPinboardSheet = true
+                },
+                onJumpToMessageInChat = { msgId ->
+                    scope.launch {
+                        workspacePagerState.animateScrollToPage(0)
+                        val targetIdx = uiState.messages.indexOfFirst { it.id == msgId }
+                        if (targetIdx >= 0) {
+                            val headerOffset = if (!conversationMapBundle.isEmpty) 1 else 0
+                            listState.animateScrollToItem(targetIdx + headerOffset)
+                        }
+                    }
+                },
+                onDismiss = {
+                    val returnToPin = activeMapLaunch.returnToPinboardOnBack
+                    mapLaunchSpec = null
+                    if (returnToPin) {
+                        showPinboardSheet = true
+                    }
                 }
-            }
-        )
+            )
+        }
     }
     }
 
@@ -1843,7 +1896,14 @@ private fun AssistantOverviewTurnBlock(
 
         if (message.content.isNotBlank()) {
             LiquidGlassCard(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(
+                        animationSpec = spring(
+                            dampingRatio = 0.90f,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    ),
                 cornerRadius = 24.dp,
                 tier = LiquidGlassTier.RegularControl
             ) {
@@ -1860,7 +1920,11 @@ private fun AssistantOverviewTurnBlock(
                     val hasPlan = message.spatialPlan?.let {
                         it.timeline.isNotEmpty() || it.routes.isNotEmpty() || it.matrixCells.isNotEmpty()
                     } == true
-                    if (!message.isStreaming && (hasShops || hasHotels || hasPlan)) {
+                    AnimatedVisibility(
+                        visible = !message.isStreaming && (hasShops || hasHotels || hasPlan),
+                        enter = fadeIn(tween(240)) + expandVertically(),
+                        exit = fadeOut(tween(140)) + shrinkVertically()
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1880,8 +1944,14 @@ private fun AssistantOverviewTurnBlock(
                     }
 
                     val usage = message.tokenUsage
-                    if (!message.isStreaming && usage != null && usage.totalTokens > 0) {
-                        TokenUsageFootnote(usage = usage)
+                    AnimatedVisibility(
+                        visible = !message.isStreaming && usage != null && usage.totalTokens > 0,
+                        enter = fadeIn(tween(220)) + expandVertically(),
+                        exit = fadeOut(tween(120))
+                    ) {
+                        if (usage != null) {
+                            TokenUsageFootnote(usage = usage)
+                        }
                     }
                 }
             }

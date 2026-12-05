@@ -1,6 +1,20 @@
 package com.foodagent.app.feature.chat.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -103,8 +117,21 @@ fun TurnActivitySection(
         }
     }
 
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMedium),
+        label = "turn_activity_chevron"
+    )
+
     LiquidGlassCard(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = 0.88f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ),
         cornerRadius = 18.dp,
         tier = LiquidGlassTier.RegularControl
     ) {
@@ -137,14 +164,23 @@ fun TurnActivitySection(
                     }
                     Spacer(Modifier.width(9.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = summaryTitle,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = InkPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        AnimatedContent(
+                            targetState = summaryTitle,
+                            transitionSpec = {
+                                (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 4 }) togetherWith
+                                    (fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 4 })
+                            },
+                            label = "turn_activity_title"
+                        ) { titleText ->
+                            Text(
+                                text = titleText,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Spacer(Modifier.height(1.dp))
                         Text(
                             text = summarySub,
@@ -158,15 +194,21 @@ fun TurnActivitySection(
                 if (tools.isNotEmpty()) {
                     Spacer(Modifier.width(6.dp))
                     Icon(
-                        imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        imageVector = Icons.Outlined.ExpandMore,
                         contentDescription = null,
                         tint = InkMuted,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier
+                            .size(18.dp)
+                            .rotate(chevronRotation)
                     )
                 }
             }
 
-            AnimatedVisibility(visible = expanded && tools.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = expanded && tools.isNotEmpty(),
+                enter = fadeIn(tween(200)) + expandVertically(spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)),
+                exit = fadeOut(tween(150)) + shrinkVertically(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium))
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

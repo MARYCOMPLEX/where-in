@@ -1,6 +1,16 @@
 package com.foodagent.app.feature.spatial
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -466,116 +476,134 @@ fun ItineraryTabSection(
             fontSize = 12.5.sp
         )
 
-        when (subTab) {
-            0 -> {
-                if (plan.timeline.isEmpty()) {
-                    EmptySubBlockPlaceholder("本轮暂无时间轴节点", "可切换上方「高德路段」或「通勤矩阵」查看实测路程。")
-                } else {
-                    LiquidGlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 22.dp,
-                        tier = LiquidGlassTier.RegularControl
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+        AnimatedContent(
+            targetState = subTab,
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(
+                    animationSpec = spring(
+                        dampingRatio = 0.88f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ),
+            transitionSpec = {
+                val forward = targetState > initialState
+                (fadeIn(tween(210)) + slideInHorizontally(tween(240)) { if (forward) it / 8 else -it / 8 }) togetherWith
+                    (fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { if (forward) -it / 8 else it / 8 })
+            },
+            label = "itinerary_subtab_transition"
+        ) { activeTab ->
+            when (activeTab) {
+                0 -> {
+                    if (plan.timeline.isEmpty()) {
+                        EmptySubBlockPlaceholder("本轮暂无时间轴节点", "可切换上方「高德路段」或「通勤矩阵」查看实测路程。")
+                    } else {
+                        LiquidGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 22.dp,
+                            tier = LiquidGlassTier.RegularControl
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(
-                                    text = plan.clockDisplay?.let { "动态行程时间轴 · $it" } ?: "动态行程时间轴",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InkPrimary
-                                )
-                                SpatialMicroPill("含营业时间校验", MintSoft, CeladonPrimary)
-                            }
-                            plan.timeline.forEach { item ->
-                                TimelineNodeCard(item)
-                            }
-                        }
-                    }
-                }
-            }
-
-            1 -> {
-                if (plan.routes.isEmpty()) {
-                    EmptySubBlockPlaceholder("本轮暂无高德逐段路线", "可切换「通勤矩阵」查看点对点耗时，或在预选车发起顺路排程。")
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        plan.routes.forEach { leg ->
-                            RouteLegGlassCard(
-                                leg = leg,
-                                onNavigate = {
-                                    val destMarker = allMarkers.firstOrNull {
-                                        it.name == leg.destinationName || leg.destinationName.contains(it.name)
-                                    }
-                                    onRequestNavigate(
-                                        NavigationTarget(
-                                            name = leg.destinationName.ifEmpty { leg.label },
-                                            address = destMarker?.address.orEmpty(),
-                                            lat = destMarker?.lat,
-                                            lng = destMarker?.lng,
-                                            originName = leg.originName
-                                        )
-                                    )
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            else -> {
-                if (plan.matrixCells.isEmpty()) {
-                    EmptySubBlockPlaceholder("本轮暂无多点通勤矩阵", "当同时对比多家酒店与门店距离时，这里会展示完整矩阵。")
-                } else {
-                    LiquidGlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 22.dp,
-                        tier = LiquidGlassTier.RegularControl
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "高德多点实测通勤矩阵 (${plan.matrixCells.size} 组)",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = InkPrimary
-                            )
-                            plan.matrixCells.forEach { cell ->
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(CeladonCanvas.copy(alpha = 0.72f))
-                                        .border(1.dp, GlassBorderSubtle, RoundedCornerShape(14.dp))
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "${cell.originName} ↔ ${cell.destinationName}",
-                                        fontSize = 13.5.sp,
-                                        color = InkSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = "${String.format(Locale.US, "%.1f", cell.distanceKm)} km · ${cell.durationMin} 分",
-                                        fontSize = 13.5.sp,
+                                        text = plan.clockDisplay?.let { "动态行程时间轴 · $it" } ?: "动态行程时间轴",
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = CeladonPrimary
+                                        color = InkPrimary
                                     )
+                                    SpatialMicroPill("含营业时间校验", MintSoft, CeladonPrimary)
+                                }
+                                plan.timeline.forEach { item ->
+                                    TimelineNodeCard(item)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                1 -> {
+                    if (plan.routes.isEmpty()) {
+                        EmptySubBlockPlaceholder("本轮暂无高德逐段路线", "可切换「通勤矩阵」查看点对点耗时，或在预选车发起顺路排程。")
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            plan.routes.forEach { leg ->
+                                RouteLegGlassCard(
+                                    leg = leg,
+                                    onNavigate = {
+                                        val destMarker = allMarkers.firstOrNull {
+                                            it.name == leg.destinationName || leg.destinationName.contains(it.name)
+                                        }
+                                        onRequestNavigate(
+                                            NavigationTarget(
+                                                name = leg.destinationName.ifEmpty { leg.label },
+                                                address = destMarker?.address.orEmpty(),
+                                                lat = destMarker?.lat,
+                                                lng = destMarker?.lng,
+                                                originName = leg.originName
+                                            )
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    if (plan.matrixCells.isEmpty()) {
+                        EmptySubBlockPlaceholder("本轮暂无多点通勤矩阵", "当同时对比多家酒店与门店距离时，这里会展示完整矩阵。")
+                    } else {
+                        LiquidGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 22.dp,
+                            tier = LiquidGlassTier.RegularControl
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "高德多点实测通勤矩阵 (${plan.matrixCells.size} 组)",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InkPrimary
+                                )
+                                plan.matrixCells.forEach { cell ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(CeladonCanvas.copy(alpha = 0.72f))
+                                            .border(1.dp, GlassBorderSubtle, RoundedCornerShape(14.dp))
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${cell.originName} ↔ ${cell.destinationName}",
+                                            fontSize = 13.5.sp,
+                                            color = InkSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = "${String.format(Locale.US, "%.1f", cell.distanceKm)} km · ${cell.durationMin} 分",
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = CeladonPrimary
+                                        )
+                                    }
                                 }
                             }
                         }

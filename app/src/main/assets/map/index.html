@@ -488,7 +488,7 @@
         scheduleLabelDeclutter();
       }
 
-      function fitAll(includeFarUser) {
+      function fitAll(includeFarUser, animate) {
         var pts = [];
         for (var i = 0; i < state.markers.length; i++) {
           var m = state.markers[i];
@@ -518,8 +518,9 @@
 
         if (pts.length === 0) return;
         map.invalidateSize(false);
+        var doAnim = !!animate;
         if (pts.length === 1) {
-          map.setView(pts[0], 15, { animate: false });
+          map.setView(pts[0], 15, { animate: doAnim, duration: 0.28 });
           return;
         }
         var bounds = L.latLngBounds(pts);
@@ -527,11 +528,12 @@
           paddingTopLeft: [44, Math.max(56, state.topPadding)],
           paddingBottomRight: [44, Math.max(40, state.bottomPadding)],
           maxZoom: 16,
-          animate: false
+          animate: doAnim,
+          duration: 0.28
         });
       }
 
-      function focusMarker(id, animate) {
+      function focusMarker(id, animate, skipRender) {
         var item = null;
         for (var i = 0; i < state.markers.length; i++) {
           if (state.markers[i].id === id) {
@@ -541,13 +543,13 @@
         }
         if (!item) return;
         state.selectedId = id;
-        renderMarkers();
+        if (!skipRender) renderMarkers();
         map.invalidateSize(false);
         var targetZoom = Math.max(map.getZoom(), 14);
         var pt = map.project([item.lat, item.lng], targetZoom);
         var shiftY = Math.max(0, (state.bottomPadding - state.topPadding) * 0.40);
         var shiftedLatLng = map.unproject([pt.x, pt.y + shiftY], targetZoom);
-        map.setView(shiftedLatLng, targetZoom, { animate: animate !== false, duration: 0.28 });
+        map.setView(shiftedLatLng, targetZoom, { animate: animate !== false, duration: 0.30 });
       }
 
       function focusUser() {
@@ -594,11 +596,11 @@
           state.selectedId = id;
           renderMarkers();
           if (panTo) {
-            focusMarker(id, true);
+            focusMarker(id, true, true);
           }
         },
-        fitAll: function (includeFarUser) {
-          fitAll(!!includeFarUser);
+        fitAll: function (includeFarUser, animate) {
+          fitAll(!!includeFarUser, !!animate);
         },
         focusUser: function () {
           focusUser();

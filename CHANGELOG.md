@@ -9,6 +9,21 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-12-06
+
+### Fixed
+- **修复地图页上方店铺胶囊排不随底部卡片切换、同 ID 多点重复高亮与 WebView 重复重绘抖动（`MapSurfaceSlot.kt`、`assets/map/index.html`）**：
+  - 将地图底部卡片上方的店铺胶囊排重构为 `LazyRow(state = spotStripState)`，以索引 `idx == safeSelectedIndex` 唯一高亮并自动平滑居中滚动当前选中店铺；为胶囊切换补充色彩与微缩放动效。
+  - 将底部浮卡从裸拖拽瞬切升级为 1:1 跟手 `HorizontalPager` 卡片轮播（附 GPU `graphicsLayer` 景深缩放与阻尼弹簧翻页），并在 `settledPage` 增加 85ms 防抖后才平移地图镜头，合并重复 JS `selectMarker` 调用与 `focusMarker` 二次全量重绘；同时补充地图首帧青瓷淡出加载层与进出地图过渡动画。
+- **消除流式生成期间的高频全屏重渲染与抢滚问题（`ChatViewModel.kt`、`ChatScreen.kt`）**：
+  - 在 `ChatViewModel` 为 SSE `chunk/text_delta` 引入线程安全的 60ms 微批合帧节流（步骤切换/完成/取消前同步 `flush` 零丢字），显著降低流式期间的 `uiState` 与 Markdown 重算频次。
+  - 将流式自动滚底升级为 90ms 节流 + 临近底部判定（`!isScrollInProgress && isNearBottom`），避免用户上滑阅读历史消息时被强行拽回底部。
+
+### Changed
+- **全站交互切换与重渲染微动效统一打磨（`ChatScreen.kt`、`RestaurantSection.kt`、`SpatialItineraryCard.kt`、`PinboardAndSettingsSheets.kt`、`TurnActivitySection.kt`、`ShopPhotoComponents.kt`）**：
+  - 为欢迎页 ↔ 对话工作台、顶栏 5-Tab、消息卡高度与底部快捷跳转、调研进度条标题切换、门店分类筛选、行程 3 段与口碑 2 段子页签全面补齐方向感知 `AnimatedContent` / `AnimatedVisibility` / `animateContentSize` 平滑过渡。
+  - 将设置页 7-Tab 顶栏升级为 `LazyRow` 真实居中联动（适配 1.25× 大字号）并增加保存反馈条自动淡出；将详情页情绪分布条、多图轮播指示点与全屏灯箱缩略图条升级为弹性动画与自动居中联动；扩展 `scripts/verify_mumu_overlays_and_bounds.py` 自动化验证地图连滑切卡与胶囊居中滚动。
+
 ## [1.5.2] - 2026-12-05
 
 ### Fixed

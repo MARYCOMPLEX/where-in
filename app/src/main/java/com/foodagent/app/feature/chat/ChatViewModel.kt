@@ -1095,6 +1095,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        streamChunkFlushJob?.cancel()
         qrLoginController.dismiss()
         releaseUpdater.cancelActiveDownload()
         updateCheckJob?.cancel()
@@ -1510,6 +1511,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 )
 
+                flushPendingStreamChunks()
                 mutateAssistant(assistantId) { msg ->
                     val nextUsage = if (outcome.tokenUsage.totalTokens > 0 || outcome.tokenUsage.promptTokens > 0) {
                         outcome.tokenUsage
@@ -1587,6 +1589,51 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val streamChunkLock = Any()
+    private var pendingChunkAssistantId: String? = null
+    private val pendingChunkBuffer = StringBuilder()
+    private var streamChunkFlushJob: Job? = null
+
+    private fun enqueueStreamChunk(assistantId: String, delta: String) {
+        if (delta.isEmpty()) return
+        var shouldSchedule = false
+        synchronized(streamChunkLock) {
+            if (pendingChunkAssistantId != null && pendingChunkAssistantId != assistantId) {
+                val prevId = pendingChunkAssistantId!!
+                val prevText = pendingChunkBuffer.toString()
+                pendingChunkBuffer.setLength(0)
+                if (prevText.isNotEmpty()) {
+                    mutateAssistant(prevId) { msg -> msg.copy(content = msg.content + prevText) }
+                }
+            }
+            pendingChunkAssistantId = assistantId
+            pendingChunkBuffer.append(delta)
+            if (streamChunkFlushJob == null || streamChunkFlushJob?.isActive != true) {
+                shouldSchedule = true
+            }
+        }
+        if (shouldSchedule) {
+            streamChunkFlushJob = viewModelScope.launch {
+                delay(STREAM_CHUNK_COALESCE_MS)
+                flushPendingStreamChunks()
+            }
+        }
+    }
+
+    private fun flushPendingStreamChunks() {
+        val (targetId, text) = synchronized(streamChunkLock) {
+            streamChunkFlushJob?.cancel()
+            streamChunkFlushJob = null
+            val id = pendingChunkAssistantId
+            val chunk = pendingChunkBuffer.toString()
+            pendingChunkBuffer.setLength(0)
+            id to chunk
+        }
+        if (targetId != null && text.isNotEmpty()) {
+            mutateAssistant(targetId) { msg -> msg.copy(content = msg.content + text) }
+        }
+    }
+
     private fun handleSseFrame(assistantId: String, userQuery: String, frame: SseFrame) {
         val data = frame.json
         when (frame.event) {
@@ -1597,13 +1644,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     frame.rawData
                 }
                 if (delta.isNotEmpty()) {
-                    mutateAssistant(assistantId) { msg ->
-                        msg.copy(content = msg.content + delta)
-                    }
+                    enqueueStreamChunk(assistantId, delta)
                 }
             }
 
             "step_start", "tool_start", "tool_call_start" -> {
+                flushPendingStreamChunks()
                 if (data == null) return
                 val stepId = data.optCleanString("step", "id").ifEmpty { "step_${System.currentTimeMillis()}" }
                 val (defaultKind, defaultLabel) = JsonMappers.defaultStepMeta(stepId)
@@ -1770,6 +1816,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             "result" -> {
+                flushPendingStreamChunks()
                 if (data == null) return
                 val parsedUsage = parseUsageJson(data.optJSONObject("usage"))
                 mutateAssistant(assistantId) { msg ->
@@ -1896,6 +1943,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun finalizeAssistantStreamingState(persist: Boolean, cancelled: Boolean = false) {
+        flushPendingStreamChunks()
         _uiState.update { state ->
             val nextMsgs = state.messages.map { m ->
                 if (m.role == MessageRole.ASSISTANT && m.isStreaming) {
@@ -1955,5 +2003,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         private const val MAX_GPS_FIX_AGE_MS = 120_000L
         private const val MAP_GPS_CACHE_AGE_MS = 600_000L
         private const val ONE_SHOT_GPS_TIMEOUT_MS = 4_000L
+        private const val STREAM_CHUNK_COALESCE_MS = 60L
     }
 }

@@ -1,5 +1,17 @@
 package com.foodagent.app.feature.chat.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -187,43 +199,64 @@ fun RestaurantCardsSection(
         }
 
         val spec = LocalAdaptiveScreenSpec.current
-        if (spec.gridColumns >= 2 && displayed.size >= 2) {
-            displayed.chunked(2).forEach { pair ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    pair.forEach { card ->
+        AnimatedContent(
+            targetState = selectedCategory to displayed,
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(
+                    animationSpec = spring(
+                        dampingRatio = 0.88f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ),
+            transitionSpec = {
+                fadeIn(tween(200)) togetherWith fadeOut(tween(130))
+            },
+            label = "restaurant_category_filter_transition"
+        ) { (_, itemsToShow) ->
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (spec.gridColumns >= 2 && itemsToShow.size >= 2) {
+                    itemsToShow.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            pair.forEach { card ->
+                                val normName = ShopHashUtils.normalizeDedupKey(card.name)
+                                val isPinned = pinnedShops.any {
+                                    !it.isHotel && (it.id == card.id || ShopHashUtils.normalizeDedupKey(it.name) == normName)
+                                }
+                                Box(modifier = Modifier.weight(1f)) {
+                                    RestaurantItemCard(
+                                        card = card,
+                                        isPinned = isPinned,
+                                        onTogglePin = { onTogglePin(card) },
+                                        onClick = { onInspectShop(card) }
+                                    )
+                                }
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                } else {
+                    itemsToShow.forEach { card ->
                         val normName = ShopHashUtils.normalizeDedupKey(card.name)
                         val isPinned = pinnedShops.any {
                             !it.isHotel && (it.id == card.id || ShopHashUtils.normalizeDedupKey(it.name) == normName)
                         }
-                        Box(modifier = Modifier.weight(1f)) {
-                            RestaurantItemCard(
-                                card = card,
-                                isPinned = isPinned,
-                                onTogglePin = { onTogglePin(card) },
-                                onClick = { onInspectShop(card) }
-                            )
-                        }
-                    }
-                    if (pair.size == 1) {
-                        Spacer(modifier = Modifier.weight(1f))
+                        RestaurantItemCard(
+                            card = card,
+                            isPinned = isPinned,
+                            onTogglePin = { onTogglePin(card) },
+                            onClick = { onInspectShop(card) }
+                        )
                     }
                 }
-            }
-        } else {
-            displayed.forEach { card ->
-                val normName = ShopHashUtils.normalizeDedupKey(card.name)
-                val isPinned = pinnedShops.any {
-                    !it.isHotel && (it.id == card.id || ShopHashUtils.normalizeDedupKey(it.name) == normName)
-                }
-                RestaurantItemCard(
-                    card = card,
-                    isPinned = isPinned,
-                    onTogglePin = { onTogglePin(card) },
-                    onClick = { onInspectShop(card) }
-                )
             }
         }
     }
@@ -460,125 +493,148 @@ fun EvidenceAndControversySection(
             fontSize = 13.sp
         )
 
-        if (subTab == 0) {
-            if (controversies.isEmpty()) {
-                EmptySubBlockPlaceholder("暂无明显正反争议", "可切换「小红书/点评原帖」查看完整食客实测摘录。")
-            } else {
-                controversies.forEach { item ->
-                    LiquidGlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 20.dp,
-                        tier = LiquidGlassTier.RegularControl
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
+        AnimatedContent(
+            targetState = subTab,
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(
+                    animationSpec = spring(
+                        dampingRatio = 0.88f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ),
+            transitionSpec = {
+                val forward = targetState > initialState
+                (fadeIn(tween(210)) + slideInHorizontally(tween(240)) { if (forward) it / 8 else -it / 8 }) togetherWith
+                    (fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { if (forward) -it / 8 else it / 8 })
+            },
+            label = "evidence_subtab_transition"
+        ) { activeTab ->
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (activeTab == 0) {
+                    if (controversies.isEmpty()) {
+                        EmptySubBlockPlaceholder("暂无明显正反争议", "可切换「小红书/点评原帖」查看完整食客实测摘录。")
+                    } else {
+                        controversies.forEach { item ->
+                            LiquidGlassCard(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                cornerRadius = 20.dp,
+                                tier = LiquidGlassTier.RegularControl
                             ) {
-                                Text(
-                                    text = item.topic,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InkPrimary,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                val statusText = when (item.status.lowercase()) {
-                                    "resolved" -> "已核实"
-                                    "partially_resolved" -> "两面权衡"
-                                    else -> "口碑分歧"
-                                }
-                                DetailPill(statusText, AmberSoftGlass, AmberInk)
-                            }
-                            if (item.summary.isNotBlank()) {
-                                Text(item.summary, fontSize = 13.5.sp, color = InkSecondary, lineHeight = 19.5.sp)
-                            }
-                            item.sides.forEachIndexed { idx, side ->
-                                val isPositive = idx == 0 || "推荐" in side.label || "好评" in side.label
                                 Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(if (isPositive) MintSoft.copy(alpha = 0.65f) else AmberSoftGlass.copy(alpha = 0.78f))
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(
-                                        text = side.label,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isPositive) CeladonPrimary else AmberInk
-                                    )
-                                    Text(
-                                        text = side.summary,
-                                        fontSize = 13.5.sp,
-                                        color = InkPrimary,
-                                        lineHeight = 19.5.sp
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = item.topic,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = InkPrimary,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        val statusText = when (item.status.lowercase()) {
+                                            "resolved" -> "已核实"
+                                            "partially_resolved" -> "两面权衡"
+                                            else -> "口碑分歧"
+                                        }
+                                        DetailPill(statusText, AmberSoftGlass, AmberInk)
+                                    }
+                                    if (item.summary.isNotBlank()) {
+                                        Text(item.summary, fontSize = 13.5.sp, color = InkSecondary, lineHeight = 19.5.sp)
+                                    }
+                                    item.sides.forEachIndexed { idx, side ->
+                                        val isPositive = idx == 0 || "推荐" in side.label || "好评" in side.label
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(if (isPositive) MintSoft.copy(alpha = 0.65f) else AmberSoftGlass.copy(alpha = 0.78f))
+                                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = side.label,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isPositive) CeladonPrimary else AmberInk
+                                            )
+                                            Text(
+                                                text = side.summary,
+                                                fontSize = 13.5.sp,
+                                                color = InkPrimary,
+                                                lineHeight = 19.5.sp
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            }
-        } else {
-            if (evidence.isEmpty()) {
-                EmptySubBlockPlaceholder("暂无原帖摘录", "小红书与点评开启采集后，原始评价摘录会汇总于此。")
-            } else {
-                evidence.forEach { ev ->
-                    val isXhs = ev.source.lowercase().contains("xhs") || ev.source.contains("小红书")
-                    val srcLabel = if (isXhs) "小红书原帖" else if (ev.source.lowercase().contains("dianping")) "大众点评" else ev.source
-                    val isNeg = ev.stance.lowercase() in setOf("negative", "con", "warn", "warning")
-                    LiquidGlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 20.dp,
-                        tier = LiquidGlassTier.RegularControl
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Row(
+                } else {
+                    if (evidence.isEmpty()) {
+                        EmptySubBlockPlaceholder("暂无原帖摘录", "小红书与点评开启采集后，原始评价摘录会汇总于此。")
+                    } else {
+                        evidence.forEach { ev ->
+                            val isXhs = ev.source.lowercase().contains("xhs") || ev.source.contains("小红书")
+                            val srcLabel = if (isXhs) "小红书原帖" else if (ev.source.lowercase().contains("dianping")) "大众点评" else ev.source
+                            val isNeg = ev.stance.lowercase() in setOf("negative", "con", "warn", "warning")
+                            LiquidGlassCard(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                cornerRadius = 20.dp,
+                                tier = LiquidGlassTier.RegularControl
                             ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(7.dp)
                                 ) {
-                                    DetailPill(
-                                        text = srcLabel,
-                                        bg = if (isXhs) RoseSoft else AmberSoftGlass,
-                                        fg = if (isXhs) RosePrimary else AmberInk
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            DetailPill(
+                                                text = srcLabel,
+                                                bg = if (isXhs) RoseSoft else AmberSoftGlass,
+                                                fg = if (isXhs) RosePrimary else AmberInk
+                                            )
+                                            Text(
+                                                text = ev.title,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = InkPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        DetailPill(
+                                            text = if (isNeg) "避坑提醒" else "推荐依据",
+                                            bg = if (isNeg) AmberSoftGlass else MintSoft,
+                                            fg = if (isNeg) AmberInk else CeladonPrimary
+                                        )
+                                    }
                                     Text(
-                                        text = ev.title,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = InkPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        text = "「${ev.excerpt}」",
+                                        fontSize = 13.5.sp,
+                                        color = InkSecondary,
+                                        lineHeight = 20.5.sp
                                     )
                                 }
-                                Spacer(Modifier.width(6.dp))
-                                DetailPill(
-                                    text = if (isNeg) "避坑提醒" else "推荐依据",
-                                    bg = if (isNeg) AmberSoftGlass else MintSoft,
-                                    fg = if (isNeg) AmberInk else CeladonPrimary
-                                )
                             }
-                            Text(
-                                text = "「${ev.excerpt}」",
-                                fontSize = 13.5.sp,
-                                color = InkSecondary,
-                                lineHeight = 20.5.sp
-                            )
                         }
                     }
                 }
@@ -806,20 +862,30 @@ fun ShopDetailBottomSheet(
                         Text("跨源评论情绪分布", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
                         Text("$positivePct% 推荐 · $caveatPct% 提醒", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CeladonPrimary)
                     }
+                    val animatedPositiveWeight by animateFloatAsState(
+                        targetValue = positivePct.toFloat().coerceAtLeast(1f),
+                        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow),
+                        label = "sentiment_positive_bar"
+                    )
+                    val animatedCaveatWeight by animateFloatAsState(
+                        targetValue = caveatPct.toFloat().coerceAtLeast(1f),
+                        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow),
+                        label = "sentiment_caveat_bar"
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth().height(9.dp),
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .weight(positivePct.toFloat())
+                                .weight(animatedPositiveWeight)
                                 .height(9.dp)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(CeladonPrimary)
                         )
                         Box(
                             modifier = Modifier
-                                .weight(caveatPct.toFloat())
+                                .weight(animatedCaveatWeight)
                                 .height(9.dp)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(AccentAmberBar)

@@ -1,11 +1,25 @@
 package com.foodagent.app.feature.chat.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -579,7 +593,15 @@ fun PinboardBottomSheet(
                                 )
                             }
                         } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(
+                                modifier = Modifier.animateContentSize(
+                                    animationSpec = spring(
+                                        dampingRatio = 0.88f,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 pinnedRestaurants.forEachIndexed { idx, shop ->
                                     val hoursBadge = shop.openingHours.takeIf { it.isNotBlank() } ?: "核对营业时间"
                                     val (hBg, hFg) = when {
@@ -935,7 +957,8 @@ fun SettingsBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val pagerState = rememberPagerState(initialPage = initialTabIndex.coerceIn(0, 6), pageCount = { 7 })
     val scope = rememberCoroutineScope()
-    val tabScrollState = rememberScrollState()
+    val tabListState = rememberLazyListState()
+    val density = LocalDensity.current
 
     var enableXhs by remember(config.enableXhs) { mutableStateOf(config.enableXhs) }
     var enableDianping by remember(config.enableDianping) { mutableStateOf(config.enableDianping) }
@@ -1028,7 +1051,25 @@ fun SettingsBottomSheet(
     )
 
     LaunchedEffect(pagerState.currentPage) {
-        tabScrollState.animateScrollTo((pagerState.currentPage * 145).coerceAtLeast(0))
+        val layout = tabListState.layoutInfo
+        val viewportW = layout.viewportSize.width
+        if (viewportW > 0) {
+            val activeItem = layout.visibleItemsInfo.firstOrNull { it.index == pagerState.currentPage }
+            val itemW = activeItem?.size
+                ?: layout.visibleItemsInfo.firstOrNull()?.size
+                ?: with(density) { 84.dp.roundToPx() }
+            val centerOffset = -((viewportW - itemW) / 2).coerceAtLeast(0)
+            tabListState.animateScrollToItem(pagerState.currentPage, centerOffset)
+        } else {
+            tabListState.animateScrollToItem(pagerState.currentPage)
+        }
+    }
+
+    LaunchedEffect(feedbackBanner) {
+        if (feedbackBanner != null) {
+            delay(3_600L)
+            feedbackBanner = null
+        }
     }
 
     val spec = LocalAdaptiveScreenSpec.current
@@ -1097,14 +1138,13 @@ fun SettingsBottomSheet(
                 )
             }
 
-            // 7-Tab Horizontal Liquid Glass Pill Strip (Figma Screen 10!)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(tabScrollState),
+            // 7-Tab Horizontal Liquid Glass Pill Strip (auto-centered accurately across font scales!)
+            LazyRow(
+                state = tabListState,
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                tabTitles.forEachIndexed { idx, label ->
+                itemsIndexed(tabTitles) { idx, label ->
                     val active = pagerState.currentPage == idx
                     LiquidGlassPill(
                         text = label,
@@ -1137,7 +1177,12 @@ fun SettingsBottomSheet(
                 }
             }
 
-            feedbackBanner?.let { msg ->
+            AnimatedVisibility(
+                visible = feedbackBanner != null,
+                enter = fadeIn(tween(200)) + expandVertically(),
+                exit = fadeOut(tween(180)) + shrinkVertically()
+            ) {
+                val msg = feedbackBanner.orEmpty()
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

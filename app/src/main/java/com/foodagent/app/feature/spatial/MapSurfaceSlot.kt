@@ -9,17 +9,23 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +40,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +63,7 @@ import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -60,19 +72,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -257,9 +277,47 @@ fun DualModeMapExplorerDialog(
     var zoomOutNonce by remember { mutableIntStateOf(0) }
     var pendingFocusUserAfterFix by remember { mutableStateOf(false) }
 
-    LaunchedEffect(visibleMarkers) {
-        if (visibleMarkers.isNotEmpty() && visibleMarkers.none { it.id == selectedId }) {
-            selectedId = visibleMarkers.first().id
+    var selectedIndex by remember {
+        val initIdx = initialSelectedMarkerId?.let { id ->
+            visibleMarkers.indexOfFirst { it.id == id }
+        }?.takeIf { it >= 0 } ?: 0
+        mutableIntStateOf(initIdx)
+    }
+    val spotStripState = rememberLazyListState()
+    val mapScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+
+    val markersIdentityKey = remember(visibleMarkers) {
+        visibleMarkers.joinToString("|") { "${it.id}#${it.order ?: 0}" }
+    }
+
+    LaunchedEffect(markersIdentityKey) {
+        if (visibleMarkers.isEmpty()) {
+            selectedIndex = 0
+            selectedId = ""
+        } else {
+            val matchedIdx = visibleMarkers.indexOfFirst { it.id == selectedId }
+            val targetIdx = if (matchedIdx >= 0) matchedIdx else 0
+            selectedIndex = targetIdx
+            selectedId = visibleMarkers[targetIdx].id
+        }
+    }
+
+    // Keep the top shop-name pill strip smoothly centered on the active card whenever it changes
+    LaunchedEffect(selectedIndex, markersIdentityKey) {
+        if (selectedIndex in visibleMarkers.indices) {
+            val layoutInfo = spotStripState.layoutInfo
+            val viewportWidth = layoutInfo.viewportSize.width
+            if (viewportWidth > 0) {
+                val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
+                val estimatedWidth = visibleItem?.size
+                    ?: layoutInfo.visibleItemsInfo.firstOrNull()?.size
+                    ?: with(density) { 128.dp.roundToPx() }
+                val centerOffset = -((viewportWidth - estimatedWidth) / 2).coerceAtLeast(0)
+                spotStripState.animateScrollToItem(index = selectedIndex, scrollOffset = centerOffset)
+            } else {
+                spotStripState.animateScrollToItem(index = selectedIndex)
+            }
         }
     }
 
@@ -283,8 +341,8 @@ fun DualModeMapExplorerDialog(
         pinnedShops.map { ShopHashUtils.normalizeDedupKey(it.name) }.filter { it.isNotEmpty() }.toSet()
     }
 
-    val selectedMarker = visibleMarkers.firstOrNull { it.id == selectedId } ?: visibleMarkers.firstOrNull()
-    val selectedIndex = visibleMarkers.indexOfFirst { it.id == selectedMarker?.id }.coerceAtLeast(0)
+    val safeSelectedIndex = if (visibleMarkers.isEmpty()) 0 else selectedIndex.coerceIn(0, visibleMarkers.lastIndex)
+    val selectedMarker = visibleMarkers.getOrNull(safeSelectedIndex)
 
     val foodCount = remember(scopeBaseMarkers, activeTurnFilter) {
         SpatialMarkerHelper.filterMarkers(scopeBaseMarkers, MapCategoryFilter.FOOD, activeTurnFilter).size
@@ -327,7 +385,13 @@ fun DualModeMapExplorerDialog(
                 zoomInNonce = zoomInNonce,
                 zoomOutNonce = zoomOutNonce,
                 onMarkerClicked = { id ->
-                    selectedId = id
+                    val idx = visibleMarkers.indexOfFirst { it.id == id }
+                    if (idx >= 0) {
+                        selectedIndex = idx
+                        selectedId = visibleMarkers[idx].id
+                    } else {
+                        selectedId = id
+                    }
                     legendExpanded = false
                 },
                 onMapBackgroundClicked = {
@@ -891,20 +955,27 @@ fun DualModeMapExplorerDialog(
                     }
                 }
 
-                // Bottom Sequence Strip (Turn-Colored Order Badges)
-                if (visibleMarkers.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                // Bottom Sequence Strip (Turn-Colored Order Badges — auto-centers active pill cleanly!)
+                AnimatedVisibility(
+                    visible = visibleMarkers.isNotEmpty(),
+                    enter = fadeIn(tween(180)) + expandVertically(),
+                    exit = fadeOut(tween(140)) + shrinkVertically()
+                ) {
+                    LazyRow(
+                        state = spotStripState,
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        visibleMarkers.forEach { marker ->
+                        itemsIndexed(
+                            items = visibleMarkers,
+                            key = { idx, marker -> "${marker.id}_$idx" }
+                        ) { idx, marker ->
                             SequenceSpotChip(
                                 marker = marker,
-                                isSelected = marker.id == selectedMarker?.id,
+                                isSelected = idx == safeSelectedIndex,
                                 onClick = {
+                                    selectedIndex = idx
                                     selectedId = marker.id
                                     panSelectedNonce += 1
                                 }
@@ -913,294 +984,373 @@ fun DualModeMapExplorerDialog(
                     }
                 }
 
-                // Bottom Swipeable Liquid Glass Peek Card
-                if (selectedMarker != null) {
-                    val isPinned = remember(selectedMarker, pinnedIds, pinnedNormNames) {
-                        val norm = ShopHashUtils.normalizeDedupKey(selectedMarker.name)
-                        selectedMarker.id in pinnedIds || (norm.isNotEmpty() && norm in pinnedNormNames)
-                    }
-                    val turnColor = turnColorForIndex(selectedMarker.turnIndex)
-                    val turnSoft = turnSoftColorForIndex(selectedMarker.turnIndex)
-                    val distLabel = SpatialMarkerHelper.formatDistanceFromUser(selectedMarker, userLocationGcj02)
-                    val scopeTag = if (activeScope == MapScope.PINNED) "我的预选子集" else "对话全部候选"
-                    var dragAccum by remember { mutableFloatStateOf(0f) }
+                // Bottom Swipeable Liquid Glass Peek Card (1:1 Interactive HorizontalPager + Depth Scale)
+                AnimatedContent(
+                    targetState = markersIdentityKey,
+                    transitionSpec = {
+                        fadeIn(tween(220)) togetherWith fadeOut(tween(140))
+                    },
+                    label = "map_card_filter_transition"
+                ) { currentKey ->
+                    val currentMarkers = visibleMarkers
+                    if (currentMarkers.isNotEmpty() && currentKey.isNotEmpty()) {
+                        key(currentKey) {
+                            val cardPagerState = rememberPagerState(
+                                initialPage = safeSelectedIndex.coerceIn(0, currentMarkers.lastIndex),
+                                pageCount = { currentMarkers.size }
+                            )
 
-                    LiquidGlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pointerInput(visibleMarkers, selectedIndex) {
-                                detectHorizontalDragGestures(
-                                    onDragStart = { dragAccum = 0f },
-                                    onHorizontalDrag = { _, dragAmount -> dragAccum += dragAmount },
-                                    onDragEnd = {
-                                        if (visibleMarkers.size > 1) {
-                                            if (dragAccum < -60f) {
-                                                val nextIdx = (selectedIndex + 1) % visibleMarkers.size
-                                                selectedId = visibleMarkers[nextIdx].id
-                                                panSelectedNonce += 1
-                                            } else if (dragAccum > 60f) {
-                                                val prevIdx = (selectedIndex - 1 + visibleMarkers.size) % visibleMarkers.size
-                                                selectedId = visibleMarkers[prevIdx].id
-                                                panSelectedNonce += 1
+                            // Pager swipe -> sync active index & top shop-name pill strip immediately
+                            LaunchedEffect(cardPagerState, currentMarkers) {
+                                snapshotFlow { cardPagerState.currentPage }
+                                    .distinctUntilChanged()
+                                    .collect { page ->
+                                        if (page in currentMarkers.indices && page != selectedIndex) {
+                                            selectedIndex = page
+                                            selectedId = currentMarkers[page].id
+                                        }
+                                    }
+                            }
+
+                            // Debounced settledPage -> glide map camera only after card settles (no mid-flick thrash!)
+                            var lastPannedPage by remember(currentKey) { mutableIntStateOf(cardPagerState.currentPage) }
+                            LaunchedEffect(cardPagerState, currentMarkers) {
+                                snapshotFlow { cardPagerState.settledPage }
+                                    .distinctUntilChanged()
+                                    .collect { settled ->
+                                        if (settled in currentMarkers.indices && settled != lastPannedPage) {
+                                            delay(85L)
+                                            lastPannedPage = settled
+                                            selectedIndex = settled
+                                            selectedId = currentMarkers[settled].id
+                                            panSelectedNonce += 1
+                                        }
+                                    }
+                            }
+
+                            // External selection (pill tap / map pin tap / arrows) -> smooth spring pager glide
+                            LaunchedEffect(safeSelectedIndex) {
+                                if (safeSelectedIndex in currentMarkers.indices &&
+                                    cardPagerState.currentPage != safeSelectedIndex &&
+                                    !cardPagerState.isScrollInProgress
+                                ) {
+                                    lastPannedPage = safeSelectedIndex
+                                    cardPagerState.animateScrollToPage(
+                                        page = safeSelectedIndex,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.88f,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
+                                    )
+                                }
+                            }
+
+                            val scopeTag = if (activeScope == MapScope.PINNED) "我的预选子集" else "对话全部候选"
+                            HorizontalPager(
+                                state = cardPagerState,
+                                beyondViewportPageCount = 1,
+                                pageSpacing = 12.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { page ->
+                                val marker = currentMarkers[page]
+                                val pageOffset = ((cardPagerState.currentPage - page) + cardPagerState.currentPageOffsetFraction)
+                                    .absoluteValue
+                                    .coerceIn(0f, 1f)
+                                val cardScale = lerp(1f, 0.94f, pageOffset)
+                                val cardAlpha = lerp(1f, 0.72f, pageOffset)
+
+                                val isPinned = remember(marker, pinnedIds, pinnedNormNames) {
+                                    val norm = ShopHashUtils.normalizeDedupKey(marker.name)
+                                    marker.id in pinnedIds || (norm.isNotEmpty() && norm in pinnedNormNames)
+                                }
+                                val turnColor = turnColorForIndex(marker.turnIndex)
+                                val turnSoft = turnSoftColorForIndex(marker.turnIndex)
+                                val distLabel = SpatialMarkerHelper.formatDistanceFromUser(marker, userLocationGcj02)
+
+                                LiquidGlassCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .graphicsLayer {
+                                            scaleX = cardScale
+                                            scaleY = cardScale
+                                            alpha = cardAlpha
+                                        },
+                                    cornerRadius = 28.dp,
+                                    tier = LiquidGlassTier.SheetFrost,
+                                    hazeState = null
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        // Swipe Indicator Header (< 1 / 14 · 对话全部候选 · 左右滑切点 >)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                                                contentDescription = "上一个点位",
+                                                tint = if (currentMarkers.size > 1) InkSecondary else GlassBorder,
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .clickable(enabled = currentMarkers.size > 1) {
+                                                        val prevIdx = (page - 1 + currentMarkers.size) % currentMarkers.size
+                                                        selectedIndex = prevIdx
+                                                        selectedId = currentMarkers[prevIdx].id
+                                                        panSelectedNonce += 1
+                                                        mapScope.launch {
+                                                            cardPagerState.animateScrollToPage(
+                                                                page = prevIdx,
+                                                                animationSpec = spring(
+                                                                    dampingRatio = 0.88f,
+                                                                    stiffness = Spring.StiffnessMediumLow
+                                                                )
+                                                            )
+                                                        }
+                                                    }
+                                            )
+                                            Text(
+                                                text = "${page + 1} / ${currentMarkers.size} · $scopeTag · 左右滑切点",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = InkMuted
+                                            )
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                                contentDescription = "下一个点位",
+                                                tint = if (currentMarkers.size > 1) InkSecondary else GlassBorder,
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .clickable(enabled = currentMarkers.size > 1) {
+                                                        val nextIdx = (page + 1) % currentMarkers.size
+                                                        selectedIndex = nextIdx
+                                                        selectedId = currentMarkers[nextIdx].id
+                                                        panSelectedNonce += 1
+                                                        mapScope.launch {
+                                                            cardPagerState.animateScrollToPage(
+                                                                page = nextIdx,
+                                                                animationSpec = spring(
+                                                                    dampingRatio = 0.88f,
+                                                                    stiffness = Spring.StiffnessMediumLow
+                                                                )
+                                                            )
+                                                        }
+                                                    }
+                                            )
+                                        }
+
+                                        // Spot Info Header: Turn Order Badge + Turn Origin Chip(!) + Name + Rating/Price
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.Top
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    CenteredOrderBadge(
+                                                        order = marker.order ?: (page + 1),
+                                                        containerColor = turnColor,
+                                                        contentColor = PureWhite,
+                                                        size = 22.dp,
+                                                        fontSizeSp = 11f
+                                                    )
+                                                    val originText = if (marker.turnIndex == 0) {
+                                                        "跨会话预选"
+                                                    } else {
+                                                        val topic = marker.turnLabel.ifBlank { "对话检索" }
+                                                        "第${marker.turnIndex}轮 · $topic"
+                                                    }
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(999.dp))
+                                                            .background(turnSoft)
+                                                            .clickable {
+                                                                legendExpanded = true
+                                                                activeTipTurnIndex = marker.turnIndex
+                                                            }
+                                                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = originText,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = turnColor,
+                                                            maxLines = 1
+                                                        )
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(14.dp)
+                                                                .clip(CircleShape)
+                                                                .background(PureWhite),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Text(
+                                                                text = "!",
+                                                                fontSize = 12.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = turnColor,
+                                                                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                                                            )
+                                                        }
+                                                    }
+                                                    if (distLabel != null) {
+                                                        Text(
+                                                            text = distLabel,
+                                                            fontSize = 12.5.sp,
+                                                            fontWeight = FontWeight.Medium,
+                                                            color = InkMuted,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
+
+                                                Text(
+                                                    text = marker.name,
+                                                    fontSize = 17.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = InkPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+
+                                                val metaSub = listOf(marker.address, marker.openingHours)
+                                                    .filter { it.isNotBlank() }
+                                                    .joinToString(" · ")
+                                                    .ifBlank { "高德核验坐标" }
+                                                Text(
+                                                    text = metaSub,
+                                                    fontSize = 13.sp,
+                                                    color = InkMuted,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+
+                                            Spacer(Modifier.width(10.dp))
+
+                                            Column(
+                                                horizontalAlignment = Alignment.End,
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                marker.rating?.let { r ->
+                                                    Text(
+                                                        text = String.format(Locale.US, "%.1f 分", r),
+                                                        fontSize = 16.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = InkPrimary
+                                                    )
+                                                }
+                                                if (marker.price.isNotBlank()) {
+                                                    Text(
+                                                        text = marker.price,
+                                                        fontSize = 13.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = CeladonPrimary
+                                                    )
+                                                }
                                             }
                                         }
-                                        dragAccum = 0f
+
+                                        // 3 Liquid Glass Action Pills: Pin Toggle | Details | Navigate (Figma Screen 09!)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            LiquidGlassPill(
+                                                text = if (isPinned) "已预选" else "加入预选",
+                                                leadingIcon = if (isPinned) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                                                tier = if (isPinned) LiquidGlassTier.MintTint else LiquidGlassTier.ClearCapsule,
+                                                hazeState = null,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                minHeight = 40.dp,
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { onTogglePinMarker(marker) }
+                                            )
+
+                                            LiquidGlassPill(
+                                                text = if (SpatialMarkerHelper.normalizeKind(marker.kind) == "hotel") "酒店档案" else "门店详情",
+                                                tier = LiquidGlassTier.ClearCapsule,
+                                                hazeState = null,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                minHeight = 40.dp,
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { onInspectMarkerShop(marker) }
+                                            )
+
+                                            LiquidGlassPill(
+                                                text = "导航",
+                                                leadingIcon = Icons.Outlined.Navigation,
+                                                tier = LiquidGlassTier.TintedCeladon,
+                                                hazeState = null,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                minHeight = 40.dp,
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                                                modifier = Modifier.weight(1f),
+                                                onClick = {
+                                                    onRequestNavigate(
+                                                        NavigationTarget(
+                                                            name = marker.name,
+                                                            address = marker.address,
+                                                            lat = marker.lat,
+                                                            lng = marker.lng
+                                                        )
+                                                    )
+                                                }
+                                            )
+                                        }
                                     }
-                                )
-                            },
-                        cornerRadius = 28.dp,
-                        tier = LiquidGlassTier.SheetFrost,
-                        hazeState = null
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                }
+                            }
+                        }
+                    } else {
+                        // Empty Filter State Card
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            color = PureWhite.copy(alpha = 0.96f),
+                            shadowElevation = 8.dp,
+                            border = BorderStroke(1.dp, GlassBorder)
                         ) {
-                            // Swipe Indicator Header (< 1 / 14 · 对话全部候选 · 左右滑切点 >)
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                                    contentDescription = "上一个点位",
-                                    tint = if (visibleMarkers.size > 1) InkSecondary else GlassBorder,
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .clickable(enabled = visibleMarkers.size > 1) {
-                                            val prevIdx = (selectedIndex - 1 + visibleMarkers.size) % visibleMarkers.size
-                                            selectedId = visibleMarkers[prevIdx].id
-                                            panSelectedNonce += 1
-                                        }
+                                Text(
+                                    text = "当前筛选条件下暂无带坐标的点位",
+                                    fontSize = 14.sp,
+                                    color = InkSecondary
                                 )
                                 Text(
-                                    text = "${selectedIndex + 1} / ${visibleMarkers.size} · $scopeTag · 左右滑切点",
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = InkMuted
-                                )
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                    contentDescription = "下一个点位",
-                                    tint = if (visibleMarkers.size > 1) InkSecondary else GlassBorder,
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .clickable(enabled = visibleMarkers.size > 1) {
-                                            val nextIdx = (selectedIndex + 1) % visibleMarkers.size
-                                            selectedId = visibleMarkers[nextIdx].id
-                                            panSelectedNonce += 1
-                                        }
-                                )
-                            }
-
-                            // Spot Info Header: Turn Order Badge + Turn Origin Chip(!) + Name + Rating/Price
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        CenteredOrderBadge(
-                                            order = selectedMarker.order ?: (selectedIndex + 1),
-                                            containerColor = turnColor,
-                                            contentColor = PureWhite,
-                                            size = 22.dp,
-                                            fontSizeSp = 11f
-                                        )
-                                        val originText = if (selectedMarker.turnIndex == 0) {
-                                            "跨会话预选"
-                                        } else {
-                                            val topic = selectedMarker.turnLabel.ifBlank { "对话检索" }
-                                            "第${selectedMarker.turnIndex}轮 · $topic"
-                                        }
-                                        Row(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(999.dp))
-                                                .background(turnSoft)
-                                                .clickable {
-                                                    legendExpanded = true
-                                                    activeTipTurnIndex = selectedMarker.turnIndex
-                                                }
-                                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Text(
-                                                text = originText,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = turnColor,
-                                                maxLines = 1
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(14.dp)
-                                                    .clip(CircleShape)
-                                                    .background(PureWhite),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = "!",
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = turnColor,
-                                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                                                )
-                                            }
-                                        }
-                                        if (distLabel != null) {
-                                            Text(
-                                                text = distLabel,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = InkMuted,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-
-                                    Text(
-                                        text = selectedMarker.name,
-                                        fontSize = 17.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = InkPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-
-                                    val metaSub = listOf(selectedMarker.address, selectedMarker.openingHours)
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" · ")
-                                        .ifBlank { "高德核验坐标" }
-                                    Text(
-                                        text = metaSub,
-                                        fontSize = 13.sp,
-                                        color = InkMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                Spacer(Modifier.width(10.dp))
-
-                                Column(
-                                    horizontalAlignment = Alignment.End,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    selectedMarker.rating?.let { r ->
-                                        Text(
-                                            text = String.format(Locale.US, "%.1f 分", r),
-                                            fontSize = 16.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = InkPrimary
-                                        )
-                                    }
-                                    if (selectedMarker.price.isNotBlank()) {
-                                        Text(
-                                            text = selectedMarker.price,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = CeladonPrimary
-                                        )
-                                    }
-                                }
-                            }
-
-                            // 3 Liquid Glass Action Pills: Pin Toggle | Details | Navigate (Figma Screen 09!)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                LiquidGlassPill(
-                                    text = if (isPinned) "已预选" else "加入预选",
-                                    leadingIcon = if (isPinned) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                                    tier = if (isPinned) LiquidGlassTier.MintTint else LiquidGlassTier.ClearCapsule,
-                                    hazeState = null,
-                                    fontSize = 13.sp,
+                                    text = "重置筛选",
+                                    fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    minHeight = 40.dp,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { onTogglePinMarker(selectedMarker) }
-                                )
-
-                                LiquidGlassPill(
-                                    text = if (SpatialMarkerHelper.normalizeKind(selectedMarker.kind) == "hotel") "酒店档案" else "门店详情",
-                                    tier = LiquidGlassTier.ClearCapsule,
-                                    hazeState = null,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    minHeight = 40.dp,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { onInspectMarkerShop(selectedMarker) }
-                                )
-
-                                LiquidGlassPill(
-                                    text = "导航",
-                                    leadingIcon = Icons.Outlined.Navigation,
-                                    tier = LiquidGlassTier.TintedCeladon,
-                                    hazeState = null,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    minHeight = 40.dp,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        onRequestNavigate(
-                                            NavigationTarget(
-                                                name = selectedMarker.name,
-                                                address = selectedMarker.address,
-                                                lat = selectedMarker.lat,
-                                                lng = selectedMarker.lng
-                                            )
-                                        )
+                                    color = CeladonPrimary,
+                                    modifier = Modifier.clickable {
+                                        categoryFilter = MapCategoryFilter.ALL
+                                        activeTurnFilter = null
                                     }
                                 )
                             }
-                        }
-                    }
-                } else {
-                    // Empty Filter State Card
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        color = PureWhite.copy(alpha = 0.96f),
-                        shadowElevation = 8.dp,
-                        border = BorderStroke(1.dp, GlassBorder)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "当前筛选条件下暂无带坐标的点位",
-                                fontSize = 14.sp,
-                                color = InkSecondary
-                            )
-                            Text(
-                                text = "重置筛选",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CeladonPrimary,
-                                modifier = Modifier.clickable {
-                                    categoryFilter = MapCategoryFilter.ALL
-                                    activeTurnFilter = null
-                                }
-                            )
                         }
                     }
                 }
@@ -1216,10 +1366,24 @@ private fun ScopeTabPill(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
+    val bgColor by animateColorAsState(
+        targetValue = if (active) activeBg else Color.Transparent,
+        animationSpec = tween(durationMillis = 200),
+        label = "scope_tab_bg"
+    )
+    val textColor by animateColorAsState(
+        targetValue = when {
+            active -> PureWhite
+            enabled -> InkSecondary
+            else -> InkMuted.copy(alpha = 0.55f)
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "scope_tab_fg"
+    )
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(if (active) activeBg else Color.Transparent)
+            .background(bgColor)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
@@ -1227,11 +1391,7 @@ private fun ScopeTabPill(
             text = label,
             fontSize = 13.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            color = when {
-                active -> PureWhite
-                enabled -> InkSecondary
-                else -> InkMuted.copy(alpha = 0.55f)
-            },
+            color = textColor,
             maxLines = 1
         )
     }
@@ -1243,10 +1403,20 @@ private fun CategoryChipPill(
     active: Boolean,
     onClick: () -> Unit
 ) {
+    val bgColor by animateColorAsState(
+        targetValue = if (active) CeladonPrimary else Color.Transparent,
+        animationSpec = tween(durationMillis = 200),
+        label = "category_chip_bg"
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (active) PureWhite else InkSecondary,
+        animationSpec = tween(durationMillis = 200),
+        label = "category_chip_fg"
+    )
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(if (active) CeladonPrimary else Color.Transparent)
+            .background(bgColor)
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 5.dp)
     ) {
@@ -1254,7 +1424,7 @@ private fun CategoryChipPill(
             text = label,
             fontSize = 12.5.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            color = if (active) PureWhite else InkSecondary,
+            color = textColor,
             maxLines = 1
         )
     }
@@ -1305,14 +1475,38 @@ private fun SequenceSpotChip(
         SpatialMarkerHelper.shortDisplayName(marker.name, maxChars = 9)
     }
     val turnColor = turnColorForIndex(marker.turnIndex)
+    val bgColor by animateColorAsState(
+        targetValue = if (isSelected) CeladonDeepInk else PureWhite.copy(alpha = 0.95f),
+        animationSpec = tween(durationMillis = 210),
+        label = "spot_chip_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) CeladonDeepInk else PureWhite,
+        animationSpec = tween(durationMillis = 210),
+        label = "spot_chip_border"
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (isSelected) PureWhite else InkPrimary,
+        animationSpec = tween(durationMillis = 210),
+        label = "spot_chip_fg"
+    )
+    val chipScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.03f else 0.98f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+        label = "spot_chip_scale"
+    )
 
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = if (isSelected) CeladonDeepInk else PureWhite.copy(alpha = 0.95f),
-        shadowElevation = 4.dp,
-        border = BorderStroke(1.dp, if (isSelected) CeladonDeepInk else PureWhite),
+        color = bgColor,
+        shadowElevation = if (isSelected) 6.dp else 3.dp,
+        border = BorderStroke(1.dp, borderColor),
         modifier = Modifier
             .height(34.dp)
+            .graphicsLayer {
+                scaleX = chipScale
+                scaleY = chipScale
+            }
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -1333,7 +1527,7 @@ private fun SequenceSpotChip(
                     fontSize = 13.5.sp,
                     lineHeight = 18.sp,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isSelected) PureWhite else InkPrimary,
+                    color = textColor,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
                 maxLines = 1,
@@ -1404,26 +1598,23 @@ private fun SpatialWebViewSurface(
         wv.evaluateJavascript("window.WhereInMap && window.WhereInMap.setState($sceneJsonString);", null)
     }
 
-    LaunchedEffect(isMapReady, selectedId) {
+    var lastHandledPanNonce by remember { mutableIntStateOf(0) }
+    LaunchedEffect(isMapReady, selectedId, panSelectedNonce) {
         val wv = webViewRef ?: return@LaunchedEffect
         if (!isMapReady || selectedId.isNullOrBlank()) return@LaunchedEffect
+        val shouldPan = panSelectedNonce > lastHandledPanNonce
+        if (shouldPan) {
+            lastHandledPanNonce = panSelectedNonce
+        }
         val quotedId = JSONObject.quote(selectedId)
-        wv.evaluateJavascript("window.WhereInMap && window.WhereInMap.selectMarker($quotedId, false);", null)
-    }
-
-    LaunchedEffect(panSelectedNonce) {
-        if (panSelectedNonce <= 0) return@LaunchedEffect
-        val wv = webViewRef ?: return@LaunchedEffect
-        if (!isMapReady || selectedId.isNullOrBlank()) return@LaunchedEffect
-        val quotedId = JSONObject.quote(selectedId)
-        wv.evaluateJavascript("window.WhereInMap && window.WhereInMap.selectMarker($quotedId, true);", null)
+        wv.evaluateJavascript("window.WhereInMap && window.WhereInMap.selectMarker($quotedId, $shouldPan);", null)
     }
 
     LaunchedEffect(fitAllNonce) {
         if (fitAllNonce <= 0) return@LaunchedEffect
         val wv = webViewRef ?: return@LaunchedEffect
         if (!isMapReady) return@LaunchedEffect
-        wv.evaluateJavascript("window.WhereInMap && window.WhereInMap.fitAll(false);", null)
+        wv.evaluateJavascript("window.WhereInMap && window.WhereInMap.fitAll(false, true);", null)
     }
 
     LaunchedEffect(focusUserNonce) {
@@ -1464,9 +1655,10 @@ private fun SpatialWebViewSurface(
         }
     }
 
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
+    Box(modifier = modifier) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
             WebView(ctx).apply {
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1550,7 +1742,28 @@ private fun SpatialWebViewSurface(
                 loadUrl(MAP_ENTRY_URL)
             }
         }
-    )
+        )
+
+        AnimatedVisibility(
+            visible = !isMapReady,
+            enter = fadeIn(tween(140)),
+            exit = fadeOut(tween(300)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(CeladonMapBg),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp),
+                    strokeWidth = 2.6.dp,
+                    color = CeladonPrimary
+                )
+            }
+        }
+    }
 }
 
 @Composable

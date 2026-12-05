@@ -2,10 +2,15 @@ package com.foodagent.app.feature.chat.components
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,11 +23,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -308,7 +317,7 @@ fun ShopDetailHeroPhotoCarousel(
                     .padding(12.dp)
             )
 
-            // Bottom-Center Page Indicator Dots (when multi-photo)
+            // Bottom-Center Page Indicator Dots (when multi-photo, spring-elastic width)
             if (photos.size > 1) {
                 Row(
                     modifier = Modifier
@@ -321,12 +330,22 @@ fun ShopDetailHeroPhotoCarousel(
                     repeat(dotCount) { idx ->
                         val active = pagerState.currentPage == idx ||
                             (idx == dotCount - 1 && pagerState.currentPage >= dotCount)
+                        val dotWidth by animateDpAsState(
+                            targetValue = if (active) 16.dp else 5.dp,
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+                            label = "hero_dot_width"
+                        )
+                        val dotColor by animateColorAsState(
+                            targetValue = if (active) PureWhite else PureWhite.copy(alpha = 0.50f),
+                            animationSpec = tween(180),
+                            label = "hero_dot_color"
+                        )
                         Box(
                             modifier = Modifier
                                 .height(5.dp)
-                                .width(if (active) 16.dp else 5.dp)
+                                .width(dotWidth)
                                 .clip(CircleShape)
-                                .background(if (active) PureWhite else PureWhite.copy(alpha = 0.50f))
+                                .background(dotColor)
                         )
                     }
                 }
@@ -608,23 +627,43 @@ private fun ShopPhotoLightboxDialog(
                 }
 
                 if (photos.size > 1) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                    val thumbStripState = rememberLazyListState()
+                    LaunchedEffect(pagerState.currentPage) {
+                        val vw = thumbStripState.layoutInfo.viewportSize.width
+                        val itemW = thumbStripState.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 120
+                        val offset = if (vw > 0) -((vw - itemW) / 2).coerceAtLeast(0) else 0
+                        thumbStripState.animateScrollToItem(pagerState.currentPage, offset)
+                    }
+                    LazyRow(
+                        state = thumbStripState,
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        photos.forEachIndexed { idx, url ->
+                        itemsIndexed(photos) { idx, url ->
                             val selected = pagerState.currentPage == idx
                             val thumbReq = remember(url) { buildShopImageRequest(context, url) }
+                            val thumbBorder by animateColorAsState(
+                                targetValue = if (selected) CeladonSoft else PureWhite.copy(alpha = 0.25f),
+                                animationSpec = tween(180),
+                                label = "lightbox_thumb_border"
+                            )
+                            val thumbScale by animateFloatAsState(
+                                targetValue = if (selected) 1.04f else 0.94f,
+                                animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+                                label = "lightbox_thumb_scale"
+                            )
                             Box(
                                 modifier = Modifier
                                     .size(54.dp)
+                                    .graphicsLayer {
+                                        scaleX = thumbScale
+                                        scaleY = thumbScale
+                                    }
                                     .clip(RoundedCornerShape(12.dp))
                                     .border(
                                         width = if (selected) 2.dp else 1.dp,
-                                        color = if (selected) CeladonSoft else PureWhite.copy(alpha = 0.25f),
+                                        color = thumbBorder,
                                         shape = RoundedCornerShape(12.dp)
                                     )
                                     .clickable {

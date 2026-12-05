@@ -267,6 +267,66 @@ def seed_demo_data() -> None:
                             "turnIndex": 1,
                             "turnLabel": "看看苏州美食与酒店",
                         },
+                        {
+                            "id": "dp_songhelou_03",
+                            "order": 3,
+                            "name": "松鹤楼面馆（观前街店）",
+                            "kind": "restaurant",
+                            "lng": 120.6258,
+                            "lat": 31.3135,
+                            "address": "姑苏区观前街太监弄72号",
+                            "openingHours": "07:30-21:00",
+                            "rating": 4.6,
+                            "price": "¥58",
+                            "badge": "老字号",
+                            "turnIndex": 1,
+                            "turnLabel": "看看苏州美食与酒店",
+                        },
+                        {
+                            "id": "dp_yuxingji_04",
+                            "order": 4,
+                            "name": "裕兴记面馆（西北街店）",
+                            "kind": "restaurant",
+                            "lng": 120.6272,
+                            "lat": 31.3248,
+                            "address": "姑苏区西北街11号",
+                            "openingHours": "06:30-19:30",
+                            "rating": 4.7,
+                            "price": "¥48",
+                            "badge": "三虾面",
+                            "turnIndex": 1,
+                            "turnLabel": "看看苏州美食与酒店",
+                        },
+                        {
+                            "id": "dp_zhuhongxing_05",
+                            "order": 5,
+                            "name": "朱鸿兴面馆（宫巷店）",
+                            "kind": "restaurant",
+                            "lng": 120.6234,
+                            "lat": 31.3122,
+                            "address": "姑苏区宫巷108号",
+                            "openingHours": "06:00-20:00",
+                            "rating": 4.5,
+                            "price": "¥35",
+                            "badge": "焖肉面",
+                            "turnIndex": 1,
+                            "turnLabel": "看看苏州美食与酒店",
+                        },
+                        {
+                            "id": "dp_xiesanbao_06",
+                            "order": 6,
+                            "name": "蟹叁寳蟹黄捞饭（平江路店）",
+                            "kind": "restaurant",
+                            "lng": 120.6346,
+                            "lat": 31.3168,
+                            "address": "姑苏区平江路142号",
+                            "openingHours": "10:30-21:30",
+                            "rating": 4.8,
+                            "price": "¥96",
+                            "badge": "蟹黄面",
+                            "turnIndex": 1,
+                            "turnLabel": "看看苏州美食与酒店",
+                        },
                     ],
                 },
             },
@@ -388,7 +448,7 @@ def main() -> int:
         adb_shell("input keyevent 4")
         time.sleep(0.7)
 
-        # 2. Full-Screen Dual-Mode Map Explorer (THE CORE REGRESSION TEST!)
+        # 2. Full-Screen Dual-Mode Map Explorer (THE CORE REGRESSION TEST + PILL AUTO-SCROLL SYNC!)
         nodes = dump_ui_nodes()
         tap_node(nodes, "地图")
         time.sleep(2.4)
@@ -397,7 +457,31 @@ def main() -> int:
         assert_in_safe_bounds("MapExplorer", nodes, "返回对话", h, top_cut, bot_cut)
         assert_in_safe_bounds("MapExplorer", nodes, "对话全部", h, top_cut, bot_cut)
         assert_in_safe_bounds("MapExplorer", nodes, "已预选", h, top_cut, bot_cut)
-        assert_in_safe_bounds("MapExplorer", nodes, "导航", h, top_cut, bot_cut)
+        nav_btn = assert_in_safe_bounds("MapExplorer", nodes, "导航", h, top_cut, bot_cut)
+
+        # Swipe the bottom HorizontalPager card left 4 times and verify top shop-name pill strip auto-scrolls!
+        card_swipe_y = max(top_cut + 200, nav_btn["t"] - 110)
+        for _ in range(4):
+            adb_shell(f"input swipe {int(w * 0.84)} {card_swipe_y} {int(w * 0.14)} {card_swipe_y} 240")
+            time.sleep(0.65)
+        time.sleep(0.5)
+        nodes = dump_ui_nodes()
+        capture_screen(out_dir / "stress_03b_map_card_swiped.png")
+        assert_in_safe_bounds("MapExplorerSwiped", nodes, "5 / ", h, top_cut, bot_cut)
+        # Verify the 5th shop's pill in the top sequence strip scrolled into the visible horizontal viewport!
+        pill_candidates = [
+            n for n in nodes
+            if ("松鹤楼" in n["text"] or "裕兴记" in n["text"] or "朱鸿兴" in n["text"] or "蟹叁寳" in n["text"])
+            and n["b"] < card_swipe_y
+        ]
+        if not pill_candidates:
+            raise AssertionError("[MapExplorerSwiped] Top shop-name pill strip did NOT auto-scroll to reveal card #5's pill!")
+        top_pill = pill_candidates[-1]
+        if top_pill["l"] < 0 or top_pill["r"] > w:
+            raise AssertionError(f"[MapExplorerSwiped] Scrolled pill out of horizontal bounds: {top_pill}")
+        print(
+            f"  [PASS] MapExplorerPillAutoScroll | '{top_pill['text']}' centered at X={top_pill['l']}..{top_pill['r']} (screenW={w})"
+        )
 
         # 3. NavigationActionSheet opened FROM Map Explorer
         tap_node(nodes, "导航")
@@ -446,6 +530,12 @@ def main() -> int:
         if find_node(nodes, "端侧工作台配置") is None:
             tap_node(nodes, "配置", fallback=(w - 110, top_cut + 70))
             time.sleep(1.0)
+            nodes = dump_ui_nodes()
+        if find_node(nodes, "诊断") is None:
+            tab_anchor = find_node(nodes, "口碑源") or find_node(nodes, "大模型")
+            tab_y = tab_anchor["cy"] if tab_anchor else int(h * 0.45)
+            adb_shell(f"input swipe {int(w * 0.85)} {tab_y} {int(w * 0.15)} {tab_y} 240")
+            time.sleep(0.7)
             nodes = dump_ui_nodes()
         tap_node(nodes, "诊断")
         time.sleep(0.8)
