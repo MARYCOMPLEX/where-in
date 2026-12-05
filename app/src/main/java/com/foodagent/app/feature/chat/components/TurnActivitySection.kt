@@ -45,12 +45,12 @@ import com.foodagent.app.ui.theme.AccentOrange
 import com.foodagent.app.ui.theme.AccentRed
 import com.foodagent.app.ui.theme.CeladonCanvas
 import com.foodagent.app.ui.theme.CeladonPrimary
-import com.foodagent.app.ui.theme.GlassBorder
 import com.foodagent.app.ui.theme.GlassBorderSubtle
-import com.foodagent.app.ui.theme.GlassSurface
 import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
+import com.foodagent.app.ui.theme.LiquidGlassCard
+import com.foodagent.app.ui.theme.LiquidGlassTier
 import java.util.Locale
 
 @Composable
@@ -103,20 +103,17 @@ fun TurnActivitySection(
         }
     }
 
-    Surface(
+    LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = GlassSurface,
-        shadowElevation = 1.5.dp,
-        tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, GlassBorder)
+        cornerRadius = 18.dp,
+        tier = LiquidGlassTier.RegularControl
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = tools.isNotEmpty()) { expanded = !expanded }
-                    .padding(horizontal = 13.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {

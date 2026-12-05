@@ -119,6 +119,9 @@ import com.foodagent.app.ui.theme.AccentOrange
 import com.foodagent.app.ui.theme.AccentOrangeSoft
 import com.foodagent.app.ui.theme.AccentRed
 import com.foodagent.app.ui.theme.AccentRedSoft
+import com.foodagent.app.ui.theme.AmberInk
+import com.foodagent.app.ui.theme.AmberSoftGlass
+import com.foodagent.app.ui.theme.ApplyWindowBehindBlur
 import com.foodagent.app.ui.theme.CeladonCanvas
 import com.foodagent.app.ui.theme.CeladonDeepInk
 import com.foodagent.app.ui.theme.CeladonPrimary
@@ -131,9 +134,19 @@ import com.foodagent.app.ui.theme.GlassMuted
 import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
+import com.foodagent.app.ui.theme.LiquidGlassBox
+import com.foodagent.app.ui.theme.LiquidGlassCard
 import com.foodagent.app.ui.theme.LiquidGlassConfirmDialog
+import com.foodagent.app.ui.theme.LiquidGlassOrb
+import com.foodagent.app.ui.theme.LiquidGlassPill
+import com.foodagent.app.ui.theme.LiquidGlassSheetDragHandle
+import com.foodagent.app.ui.theme.LiquidGlassSlidingSegmentBar
+import com.foodagent.app.ui.theme.LiquidGlassTier
 import com.foodagent.app.ui.theme.LocalAdaptiveScreenSpec
+import com.foodagent.app.ui.theme.MintSoft
 import com.foodagent.app.ui.theme.PureWhite
+import com.foodagent.app.ui.theme.RosePrimary
+import com.foodagent.app.ui.theme.RoseSoft
 import com.foodagent.app.ui.theme.safeBottomDockPadding
 import com.foodagent.app.ui.theme.safeHorizontalEdges
 import com.foodagent.app.ui.theme.fallbackShopDrawableRes
@@ -248,19 +261,12 @@ fun PinboardBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = PureWhite.copy(alpha = 0.98f),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 6.dp)
-                    .width(42.dp)
-                    .height(4.5.dp)
-                    .clip(CircleShape)
-                    .background(GlassBorder)
-            )
-        }
+        containerColor = Color(0xF0F7FBFA),
+        scrimColor = Color(0x54081719),
+        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+        dragHandle = { LiquidGlassSheetDragHandle() }
     ) {
+        ApplyWindowBehindBlur(blurRadiusPx = 56, dimAmount = 0.36f)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -269,7 +275,7 @@ fun PinboardBottomSheet(
                 .padding(vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Sheet Title + Clear Confirmation Trigger
+            // Sheet Title + Clear Confirmation Trigger + Close Orb
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -277,55 +283,57 @@ fun PinboardBottomSheet(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "预选排程车 · $headerSummary",
-                        fontSize = 20.sp,
+                        text = "预选排程车 ($headerSummary)",
+                        fontSize = 19.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = InkPrimary
                     )
                     Text(
                         text = "左滑移除条目 · 分页管理清单与出发约束",
-                        fontSize = 13.sp,
+                        fontSize = 12.5.sp,
                         color = InkMuted
                     )
                 }
-                if (pinnedShops.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 38.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(GlassMuted)
-                            .clickable { showClearConfirm = true }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("清空", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (pinnedShops.isNotEmpty()) {
+                        LiquidGlassPill(
+                            text = "清空",
+                            tier = LiquidGlassTier.ClearCapsule,
+                            hazeState = null,
+                            textColor = InkSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            minHeight = 36.dp,
+                            onClick = { showClearConfirm = true }
+                        )
                     }
+                    LiquidGlassOrb(
+                        icon = Icons.Outlined.Close,
+                        contentDescription = "关闭",
+                        onClick = onDismiss,
+                        size = 36.dp,
+                        iconSize = 17.dp,
+                        tier = LiquidGlassTier.ClearCapsule,
+                        hazeState = null
+                    )
                 }
             }
 
-            // 2-Tab Segmented Switcher (`已选清单` | `出发约束`)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(GlassMuted)
-                    .border(1.dp, GlassBorderSubtle, RoundedCornerShape(14.dp))
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                SubSegmentPill(
-                    label = "已选清单 (${pinnedShops.size})",
-                    active = pagerState.currentPage == 0,
-                    modifier = Modifier.weight(1f),
-                    onClick = { scope.launch { pagerState.animateScrollToPage(0) } }
-                )
-                SubSegmentPill(
-                    label = "出发约束 (${selectedIds.size})",
-                    active = pagerState.currentPage == 1,
-                    modifier = Modifier.weight(1f),
-                    onClick = { scope.launch { pagerState.animateScrollToPage(1) } }
-                )
-            }
+            // 2-Tab Finger-Tracked Sliding Liquid Glass Switcher (`已选清单` | `出发约束`)
+            LiquidGlassSlidingSegmentBar(
+                labels = listOf("已选清单 (${pinnedShops.size})", "出发约束 (${selectedIds.size})"),
+                selectedIndex = pagerState.currentPage,
+                continuousPosition = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+                onSelect = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
+                activeTier = LiquidGlassTier.SheetFrost,
+                trackTier = LiquidGlassTier.ClearCapsule,
+                hazeState = null,
+                height = 42.dp,
+                fontSize = 13.sp
+            )
 
             // Swipeable 2-Page Content Body
             HorizontalPager(
@@ -745,33 +753,25 @@ fun PinboardBottomSheet(
                 }
             }
 
-            // Primary Dispatch CTA
-            FilledTonalButton(
+            // Primary Celadon Liquid Glass Dispatch CTA
+            LiquidGlassPill(
+                text = "交给 Agent 自主计算出发时间与顺路方案 →",
+                tier = if (pinnedShops.isNotEmpty()) LiquidGlassTier.TintedCeladon else LiquidGlassTier.ClearCapsule,
+                hazeState = null,
+                textColor = if (pinnedShops.isNotEmpty()) PureWhite else InkMuted,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.Bold,
+                minHeight = 50.dp,
+                enabled = pinnedShops.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     val q = customScenario.trim().ifEmpty {
                         "请根据预选车里的点位，按营业时间与路程帮我安排顺路方案。"
                     }
                     onDismiss()
                     onDispatchScenario(q, pinnedShops)
-                },
-                enabled = pinnedShops.isNotEmpty(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = CeladonPrimary,
-                    contentColor = PureWhite,
-                    disabledContainerColor = GlassMuted,
-                    disabledContentColor = InkMuted
-                )
-            ) {
-                Text(
-                    text = "交给 Agent 自主计算出发时间与顺路方案 →",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                }
+            )
 
             Spacer(Modifier.height(6.dp))
         }
@@ -840,20 +840,18 @@ private fun FuzzyTogglePill(
     fg: Color,
     onClick: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 7.dp)
-    ) {
-        Text(
-            text = label,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = fg
-        )
-    }
+    val active = label.startsWith("✓")
+    LiquidGlassPill(
+        text = label,
+        tier = if (active) LiquidGlassTier.TintedCeladon else LiquidGlassTier.ClearCapsule,
+        hazeState = null,
+        textColor = if (active) PureWhite else InkPrimary,
+        fontSize = 12.5.sp,
+        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+        minHeight = 34.dp,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        onClick = onClick
+    )
 }
 
 /**
@@ -1020,19 +1018,12 @@ fun SettingsBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = PureWhite.copy(alpha = 0.98f),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 6.dp)
-                    .width(42.dp)
-                    .height(4.5.dp)
-                    .clip(CircleShape)
-                    .background(GlassBorder)
-            )
-        }
+        containerColor = Color(0xF0F7FBFA),
+        scrimColor = Color(0x54081719),
+        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+        dragHandle = { LiquidGlassSheetDragHandle() }
     ) {
+        ApplyWindowBehindBlur(blurRadiusPx = 56, dimAmount = 0.36f)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1050,54 +1041,47 @@ fun SettingsBottomSheet(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "端侧工作台配置",
-                        fontSize = 20.sp,
+                        fontSize = 19.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = InkPrimary
                     )
                     Text(
                         text = "纯手机端零部署 · 7 个独立分页 · 左右滑动切换",
-                        fontSize = 13.sp,
+                        fontSize = 12.5.sp,
                         color = InkMuted
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 40.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(CeladonPrimary)
-                        .clickable { saveAll() }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("保存", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PureWhite)
-                }
+                LiquidGlassPill(
+                    text = "保存",
+                    tier = LiquidGlassTier.TintedCeladon,
+                    hazeState = null,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    minHeight = 38.dp,
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 7.dp),
+                    onClick = { saveAll() }
+                )
             }
 
-            // 6-Tab Horizontal Glass Strip
+            // 7-Tab Horizontal Liquid Glass Pill Strip (Figma Screen 10!)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(tabScrollState),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 tabTitles.forEachIndexed { idx, label ->
                     val active = pagerState.currentPage == idx
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 38.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) CeladonDeepInk else GlassMuted)
-                            .clickable { scope.launch { pagerState.animateScrollToPage(idx) } }
-                            .padding(horizontal = 15.dp, vertical = 9.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            fontSize = 13.5.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) PureWhite else InkSecondary
-                        )
-                    }
+                    LiquidGlassPill(
+                        text = label,
+                        tier = if (active) LiquidGlassTier.DarkOverlay else LiquidGlassTier.ClearCapsule,
+                        hazeState = null,
+                        fontSize = 13.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        minHeight = 36.dp,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+                        onClick = { scope.launch { pagerState.animateScrollToPage(idx) } }
+                    )
                 }
             }
 
@@ -1623,142 +1607,142 @@ fun SettingsBottomSheet(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Debug Mode & Full Detailed Log Export Card
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (config.debugModeEnabled) CeladonSoft.copy(alpha = 0.65f) else CeladonCanvas)
-                                .border(
-                                    1.dp,
-                                    if (config.debugModeEnabled) CeladonPrimary.copy(alpha = 0.45f) else GlassBorder,
-                                    RoundedCornerShape(16.dp)
-                                )
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(9.dp)
+                        // Debug Mode & Full Detailed Log Export Liquid Glass Card (Figma Screen 10!)
+                        LiquidGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 22.dp,
+                            tier = if (config.debugModeEnabled) LiquidGlassTier.MintTint else LiquidGlassTier.RegularControl,
+                            hazeState = null
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(if (config.debugModeEnabled) CeladonPrimary else PureWhite),
-                                        contentAlignment = Alignment.Center
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                        modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.BugReport,
-                                            contentDescription = null,
-                                            tint = if (config.debugModeEnabled) PureWhite else CeladonPrimary,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                    Column {
-                                        Text(
-                                            text = "详细调试模式（全链路日志）",
-                                            fontSize = 14.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = InkPrimary
-                                        )
-                                        Text(
-                                            text = if (config.debugModeEnabled) {
-                                                "已开启 · 落盘 ${String.format(Locale.US, "%.1f", debugLogStats.fileSizeBytes / 1024.0)} KB · 内存 ${debugLogStats.memoryLineCount} 条"
-                                            } else {
-                                                "关闭时仅记异常 · 开启后记录 LLM/工具/WebView 快照"
-                                            },
-                                            fontSize = 12.sp,
-                                            color = if (config.debugModeEnabled) CeladonPrimary else InkMuted
-                                        )
-                                    }
-                                }
-                                Switch(
-                                    checked = config.debugModeEnabled,
-                                    onCheckedChange = { enabled ->
-                                        onToggleDebugMode(enabled)
-                                        feedbackBanner = if (enabled) {
-                                            "已开启详细调试模式：复现问题后点「分享导出」或「保存到手机」即可"
-                                        } else {
-                                            "已关闭详细调试模式（已录日志仍可导出）"
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(RoundedCornerShape(11.dp))
+                                                .background(if (config.debugModeEnabled) CeladonPrimary else PureWhite),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.BugReport,
+                                                contentDescription = null,
+                                                tint = if (config.debugModeEnabled) PureWhite else CeladonPrimary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                         }
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = PureWhite,
-                                        checkedTrackColor = CeladonPrimary
+                                        Column {
+                                            Text(
+                                                text = "详细调试模式（全链路日志）",
+                                                fontSize = 14.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = InkPrimary
+                                            )
+                                            Text(
+                                                text = if (config.debugModeEnabled) {
+                                                    "已开启 · 落盘 ${String.format(Locale.US, "%.1f", debugLogStats.fileSizeBytes / 1024.0)} KB · 内存 ${debugLogStats.memoryLineCount} 条"
+                                                } else {
+                                                    "关闭时仅记异常 · 开启后记录 LLM/工具/WebView 快照"
+                                                },
+                                                fontSize = 12.sp,
+                                                color = if (config.debugModeEnabled) CeladonPrimary else InkMuted
+                                            )
+                                        }
+                                    }
+                                    Switch(
+                                        checked = config.debugModeEnabled,
+                                        onCheckedChange = { enabled ->
+                                            onToggleDebugMode(enabled)
+                                            feedbackBanner = if (enabled) {
+                                                "已开启详细调试模式：复现问题后点「分享导出」或「保存到手机」即可"
+                                            } else {
+                                                "已关闭详细调试模式（已录日志仍可导出）"
+                                            }
+                                        },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = PureWhite,
+                                            checkedTrackColor = CeladonPrimary
+                                        )
                                     )
+                                }
+
+                                Text(
+                                    text = "导出包内置：① 设备与脱敏配置、② 近期调研报告、③ 会话与卡片摘要、④ 全链路详细事件与页面 DOM 快照、⑤ 本进程 Logcat 尾段；自动打码全部 API Key 与 Cookie。",
+                                    fontSize = 12.sp,
+                                    color = InkSecondary,
+                                    lineHeight = 17.sp
                                 )
-                            }
 
-                            Text(
-                                text = "导出包内置：① 设备与脱敏配置、② 近期调研报告、③ 会话与卡片摘要、④ 全链路详细事件与页面 DOM 快照、⑤ 本进程 Logcat 尾段；自动打码全部 API Key 与 Cookie。",
-                                fontSize = 12.sp,
-                                color = InkSecondary,
-                                lineHeight = 15.sp
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                FilledTonalButton(
-                                    onClick = {
-                                        onShareDebugLogs { msg -> feedbackBanner = msg }
-                                    },
-                                    modifier = Modifier.weight(1.15f).height(48.dp),
-                                    shape = RoundedCornerShape(14.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp),
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = CeladonPrimary,
-                                        contentColor = PureWhite
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                ) {
+                                    LiquidGlassPill(
+                                        text = "分享导出日志",
+                                        leadingIcon = Icons.Outlined.Share,
+                                        tier = LiquidGlassTier.TintedCeladon,
+                                        hazeState = null,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        minHeight = 44.dp,
+                                        modifier = Modifier.weight(1.1f),
+                                        onClick = { onShareDebugLogs { msg -> feedbackBanner = msg } }
                                     )
-                                ) {
-                                    Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(17.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("分享导出日志", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    LiquidGlassPill(
+                                        text = "保存到手机",
+                                        leadingIcon = Icons.Outlined.Download,
+                                        tier = LiquidGlassTier.ClearCapsule,
+                                        hazeState = null,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        minHeight = 44.dp,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { onSaveDebugLogsToFile() }
+                                    )
                                 }
-                                OutlinedButton(
-                                    onClick = { onSaveDebugLogsToFile() },
-                                    modifier = Modifier.weight(1f).height(48.dp),
-                                    shape = RoundedCornerShape(14.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp)
-                                ) {
-                                    Icon(Icons.Outlined.Download, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(17.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("保存到手机", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary, maxLines = 1)
-                                }
-                            }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = { diagnosticViewerText = onGetFilteredDebugLog("ALL") },
-                                    modifier = Modifier.weight(1.25f).height(44.dp),
-                                    shape = RoundedCornerShape(13.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                                 ) {
-                                    Icon(Icons.Outlined.Description, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("在线筛选预览", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary, maxLines = 1)
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        onClearDebugLogs()
-                                        feedbackBanner = "已清空本地调试日志文件"
-                                    },
-                                    modifier = Modifier.weight(0.75f).height(44.dp),
-                                    shape = RoundedCornerShape(13.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp)
-                                ) {
-                                    Text("清空日志", fontSize = 13.5.sp, color = InkSecondary, maxLines = 1)
+                                    LiquidGlassPill(
+                                        text = "在线筛选预览",
+                                        leadingIcon = Icons.Outlined.Description,
+                                        tier = LiquidGlassTier.ClearCapsule,
+                                        hazeState = null,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        minHeight = 42.dp,
+                                        modifier = Modifier.weight(1.25f),
+                                        onClick = { diagnosticViewerText = onGetFilteredDebugLog("ALL") }
+                                    )
+                                    LiquidGlassPill(
+                                        text = "清空日志",
+                                        tier = LiquidGlassTier.ClearCapsule,
+                                        hazeState = null,
+                                        textColor = InkSecondary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        minHeight = 42.dp,
+                                        modifier = Modifier.weight(0.75f),
+                                        onClick = {
+                                            onClearDebugLogs()
+                                            feedbackBanner = "已清空本地调试日志文件"
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -2503,61 +2487,51 @@ private fun BackgroundKeepAliveCard(
     isIgnoringBatteryOptimizations: Boolean,
     onRequestExemption: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(CeladonCanvas)
-            .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 20.dp,
+        tier = LiquidGlassTier.RegularControl,
+        hazeState = null
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("后台持续采集保活", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
-            val badgeBg = if (isIgnoringBatteryOptimizations) CeladonSoft else AccentAmberSoft
-            val badgeFg = if (isIgnoringBatteryOptimizations) CeladonPrimary else AccentAmber
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(badgeBg)
-                    .padding(horizontal = 9.dp, vertical = 3.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                Text("后台持续采集保活", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                LiquidGlassPill(
                     text = if (isIgnoringBatteryOptimizations) "已开启电池白名单" else "建议开启白名单",
-                    fontSize = 12.sp,
+                    tier = if (isIgnoringBatteryOptimizations) LiquidGlassTier.MintTint else LiquidGlassTier.AmberTint,
+                    hazeState = null,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = badgeFg
+                    minHeight = 26.dp,
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 3.dp),
+                    shadowElevation = 0.dp
                 )
             }
-        }
-        Text(
-            text = "已内置前台服务 + CPU 唤醒锁，切微信或锁屏不中断端侧采集。建议加入系统电池白名单防误杀。",
-            fontSize = 12.5.sp,
-            color = InkMuted,
-            lineHeight = 19.5.sp
-        )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (isIgnoringBatteryOptimizations) PureWhite else CeladonPrimary)
-                    .border(
-                        1.dp,
-                        if (isIgnoringBatteryOptimizations) GlassBorder else CeladonPrimary,
-                        RoundedCornerShape(999.dp)
-                    )
-                    .clickable(onClick = onRequestExemption)
-                    .padding(horizontal = 11.dp, vertical = 5.dp)
-            ) {
-                Text(
+            Text(
+                text = "已内置前台服务 + CPU 唤醒锁，切微信或锁屏不中断端侧采集。建议加入系统电池白名单防误杀。",
+                fontSize = 12.5.sp,
+                color = InkMuted,
+                lineHeight = 19.5.sp
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                LiquidGlassPill(
                     text = if (isIgnoringBatteryOptimizations) "查看系统电池策略" else "一键加入电池白名单",
+                    tier = if (isIgnoringBatteryOptimizations) LiquidGlassTier.ClearCapsule else LiquidGlassTier.TintedCeladon,
+                    hazeState = null,
                     fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isIgnoringBatteryOptimizations) InkPrimary else PureWhite
+                    fontWeight = FontWeight.Bold,
+                    minHeight = 34.dp,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    onClick = onRequestExemption
                 )
             }
         }
@@ -2574,78 +2548,64 @@ private fun FirstClassPlatformCard(
     onCheckedChange: (Boolean) -> Unit,
     onOpenAuth: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(CeladonCanvas)
-            .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 20.dp,
+        tier = LiquidGlassTier.RegularControl,
+        hazeState = null
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
-                val quotaText = if (dailyQuota > 0) "今日已采集 $todayCount / $dailyQuota 次" else "今日已采集 $todayCount 次（默认不限）"
-                Text(quotaText, fontSize = 12.5.sp, color = InkMuted)
-            }
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = PureWhite,
-                    checkedTrackColor = CeladonPrimary
-                )
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val badgeBg = if (loginState.hasSessionCookies) CeladonSoft else AccentAmberSoft
-            val badgeFg = if (loginState.hasSessionCookies) CeladonPrimary else AccentAmber
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(badgeBg)
-                    .padding(horizontal = 9.dp, vertical = 5.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                    val quotaText = if (dailyQuota > 0) "今日已采集 $todayCount / $dailyQuota 次" else "今日已采集 $todayCount 次（默认不限）"
+                    Text(quotaText, fontSize = 12.sp, color = InkMuted)
+                }
+                Switch(
+                    checked = checked,
+                    onCheckedChange = onCheckedChange,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = PureWhite,
+                        checkedTrackColor = CeladonPrimary
+                    )
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LiquidGlassPill(
                     text = loginState.statusLabel,
+                    tier = if (loginState.hasSessionCookies) LiquidGlassTier.MintTint else LiquidGlassTier.AmberTint,
+                    hazeState = null,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = badgeFg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    minHeight = 30.dp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    shadowElevation = 0.dp,
+                    modifier = Modifier.weight(1f)
                 )
-            }
 
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (loginState.hasSessionCookies) PureWhite else CeladonPrimary)
-                    .border(
-                        1.dp,
-                        if (loginState.hasSessionCookies) GlassBorder else CeladonPrimary,
-                        RoundedCornerShape(999.dp)
-                    )
-                    .clickable(onClick = onOpenAuth)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    text = if (loginState.hasSessionCookies) "重新扫码" else "扫码登录",
-                    fontSize = 13.sp,
+                LiquidGlassPill(
+                    text = if (loginState.hasSessionCookies) "重新扫码" else "扫码 / 验证",
+                    tier = if (loginState.hasSessionCookies) LiquidGlassTier.ClearCapsule else LiquidGlassTier.RoseTint,
+                    hazeState = null,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (loginState.hasSessionCookies) InkPrimary else PureWhite,
-                    maxLines = 1,
-                    softWrap = false
+                    minHeight = 32.dp,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                    onClick = onOpenAuth
                 )
             }
         }

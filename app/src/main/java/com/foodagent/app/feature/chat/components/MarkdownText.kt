@@ -143,9 +143,9 @@ private fun MarkdownGlassTable(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(PureWhite)
-            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(PureWhite.copy(alpha = 0.72f))
+            .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
             .horizontalScroll(rememberScrollState())
     ) {
         Column {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -105,6 +106,11 @@ import com.foodagent.app.ui.theme.GlassSurface
 import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
+import com.foodagent.app.ui.theme.LiquidGlassBox
+import com.foodagent.app.ui.theme.LiquidGlassCard
+import com.foodagent.app.ui.theme.LiquidGlassOrb
+import com.foodagent.app.ui.theme.LiquidGlassPill
+import com.foodagent.app.ui.theme.LiquidGlassTier
 import com.foodagent.app.ui.theme.NavigationTarget
 import com.foodagent.app.ui.theme.PureWhite
 import com.foodagent.app.ui.theme.LocalAdaptiveScreenSpec
@@ -345,59 +351,42 @@ fun DualModeMapExplorerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Back Button Pill
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = GlassSurface,
-                        shadowElevation = 4.dp,
-                        border = BorderStroke(1.dp, PureWhite),
-                        modifier = Modifier.clickable(onClick = onDismiss)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                                contentDescription = backLabel,
-                                tint = InkPrimary,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Text(
-                                text = backLabel,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = InkPrimary,
-                                maxLines = 1
-                            )
-                        }
-                    }
+                    // Back Liquid Glass Pill
+                    LiquidGlassPill(
+                        text = backLabel,
+                        leadingIcon = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                        tier = LiquidGlassTier.SheetFrost,
+                        hazeState = null,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        minHeight = 40.dp,
+                        contentPadding = PaddingValues(start = 8.dp, end = 13.dp, top = 7.dp, bottom = 7.dp),
+                        onClick = onDismiss
+                    )
 
-                    // Dual Scope Segmented Glass Switch
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = GlassSurface,
-                        shadowElevation = 4.dp,
-                        border = BorderStroke(1.dp, PureWhite)
+                    // Dual Scope Segmented Liquid Glass Switch
+                    LiquidGlassBox(
+                        tier = LiquidGlassTier.SheetFrost,
+                        cornerRadius = 999.dp,
+                        hazeState = null
                     ) {
                         Row(
-                            modifier = Modifier.padding(3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (conversationBundle.markers.isNotEmpty()) {
                                 ScopeTabPill(
                                     label = "对话全部 ${conversationBundle.markers.size}",
                                     active = activeScope == MapScope.CONVERSATION,
-                                    activeBg = CeladonDeepInk,
+                                    activeBg = CeladonPrimary,
                                     onClick = { activeScope = MapScope.CONVERSATION }
                                 )
                             }
                             ScopeTabPill(
                                 label = "我的预选 ${pinnedSubsetMarkers.size}",
                                 active = activeScope == MapScope.PINNED,
-                                activeBg = CeladonPrimary,
+                                activeBg = CeladonDeepInk,
                                 enabled = pinnedSubsetMarkers.isNotEmpty(),
                                 onClick = {
                                     if (pinnedSubsetMarkers.isNotEmpty()) {
@@ -411,31 +400,16 @@ fun DualModeMapExplorerDialog(
                     // Weather Pill (if available)
                     if (weather != null && (weather.temperatureC != null || weather.weather.isNotBlank())) {
                         val tempStr = weather.temperatureC?.let { "${it}°C" } ?: weather.weather
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = GlassSurface,
-                            shadowElevation = 3.dp,
-                            border = BorderStroke(1.dp, PureWhite)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Cloud,
-                                    contentDescription = null,
-                                    tint = CeladonPrimary,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = tempStr,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = InkPrimary
-                                )
-                            }
-                        }
+                        LiquidGlassPill(
+                            text = tempStr,
+                            leadingIcon = Icons.Outlined.Cloud,
+                            tier = LiquidGlassTier.SheetFrost,
+                            hazeState = null,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            minHeight = 38.dp,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        )
                     }
                 }
 
@@ -445,19 +419,16 @@ fun DualModeMapExplorerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Legend Detail Trigger Pill
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (legendExpanded || activeTurnFilter != null) PureWhite else GlassSurface,
-                        shadowElevation = 4.dp,
-                        border = BorderStroke(
-                            1.dp,
-                            if (activeTurnFilter != null) turnColorForIndex(activeTurnFilter!!) else PureWhite
-                        ),
-                        modifier = Modifier.clickable { legendExpanded = !legendExpanded }
+                    // Legend Detail Liquid Glass Trigger Pill
+                    LiquidGlassBox(
+                        tier = LiquidGlassTier.SheetFrost,
+                        cornerRadius = 999.dp,
+                        hazeState = null,
+                        customBorderColor = if (activeTurnFilter != null) turnColorForIndex(activeTurnFilter!!) else null,
+                        onClick = { legendExpanded = !legendExpanded }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -483,8 +454,8 @@ fun DualModeMapExplorerDialog(
                             }
                             Text(
                                 text = legendLabel,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = InkPrimary
                             )
                             Icon(
@@ -496,12 +467,11 @@ fun DualModeMapExplorerDialog(
                         }
                     }
 
-                    // Category Filter Pill
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = GlassSurface,
-                        shadowElevation = 4.dp,
-                        border = BorderStroke(1.dp, PureWhite)
+                    // Category Filter Liquid Glass Pill
+                    LiquidGlassBox(
+                        tier = LiquidGlassTier.SheetFrost,
+                        cornerRadius = 999.dp,
+                        hazeState = null
                     ) {
                         Row(
                             modifier = Modifier.padding(3.dp),
@@ -828,11 +798,11 @@ fun DualModeMapExplorerDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = GlassSurface,
-                        shadowElevation = 5.dp,
-                        border = BorderStroke(1.dp, PureWhite)
+                    // Floating Right-Side Liquid Glass Map Controls (+, -, FitAll, GPS, Pinboard)
+                    LiquidGlassBox(
+                        tier = LiquidGlassTier.SheetFrost,
+                        cornerRadius = 22.dp,
+                        hazeState = null
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(
@@ -855,19 +825,20 @@ fun DualModeMapExplorerDialog(
                         }
                     }
 
-                    MapCircleAction(
+                    LiquidGlassOrb(
                         icon = Icons.Outlined.CenterFocusStrong,
                         contentDescription = "全览当前点位",
-                        tint = InkPrimary,
-                        sizeDp = 40,
-                        onClick = { fitAllNonce += 1 }
+                        onClick = { fitAllNonce += 1 },
+                        size = 44.dp,
+                        iconSize = 19.dp,
+                        tier = LiquidGlassTier.SheetFrost,
+                        iconTint = InkPrimary,
+                        hazeState = null
                     )
 
-                    MapCircleAction(
+                    LiquidGlassOrb(
                         icon = Icons.Outlined.MyLocation,
                         contentDescription = "定位到我的位置",
-                        tint = AppleGpsBlue,
-                        sizeDp = 40,
                         onClick = {
                             if (userLocationGcj02 != null) {
                                 focusUserNonce += 1
@@ -875,17 +846,24 @@ fun DualModeMapExplorerDialog(
                                 pendingFocusUserAfterFix = true
                                 onRequestUserLocation()
                             }
-                        }
+                        },
+                        size = 44.dp,
+                        iconSize = 19.dp,
+                        tier = LiquidGlassTier.SheetFrost,
+                        iconTint = AppleGpsBlue,
+                        hazeState = null
                     )
 
-                    // Floating Pinboard Shortcut with Celadon Count Badge
+                    // Floating Pinboard Celadon Glass Orb with Count Badge
                     Box {
-                        MapCircleAction(
+                        LiquidGlassOrb(
                             icon = Icons.Outlined.ShoppingBag,
                             contentDescription = "打开预选排程车",
-                            tint = InkPrimary,
-                            sizeDp = 40,
-                            onClick = onOpenPinboardFromMap
+                            onClick = onOpenPinboardFromMap,
+                            size = 44.dp,
+                            iconSize = 19.dp,
+                            tier = LiquidGlassTier.TintedCeladon,
+                            hazeState = null
                         )
                         if (pinnedShops.isNotEmpty()) {
                             Box(
@@ -943,7 +921,7 @@ fun DualModeMapExplorerDialog(
                     val scopeTag = if (activeScope == MapScope.PINNED) "我的预选子集" else "对话全部候选"
                     var dragAccum by remember { mutableFloatStateOf(0f) }
 
-                    Surface(
+                    LiquidGlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .pointerInput(visibleMarkers, selectedIndex) {
@@ -966,10 +944,9 @@ fun DualModeMapExplorerDialog(
                                     }
                                 )
                             },
-                        shape = RoundedCornerShape(24.dp),
-                        color = PureWhite.copy(alpha = 0.96f),
-                        shadowElevation = 12.dp,
-                        border = BorderStroke(1.dp, PureWhite)
+                        cornerRadius = 28.dp,
+                        tier = LiquidGlassTier.SheetFrost,
+                        hazeState = null
                     ) {
                         Column(
                             modifier = Modifier
@@ -1135,92 +1112,57 @@ fun DualModeMapExplorerDialog(
                                 }
                             }
 
-                            // 3 Action Buttons: Pin Toggle | Details | Navigate (Action Sheet)
+                            // 3 Liquid Glass Action Pills: Pin Toggle | Details | Navigate (Figma Screen 09!)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(13.dp))
-                                        .background(if (isPinned) CeladonSoft else GlassMuted)
-                                        .border(
-                                            1.dp,
-                                            if (isPinned) CeladonSoftBorder else GlassBorderSubtle,
-                                            RoundedCornerShape(13.dp)
-                                        )
-                                        .clickable { onTogglePinMarker(selectedMarker) }
-                                        .padding(vertical = 9.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = if (isPinned) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                                        contentDescription = null,
-                                        tint = if (isPinned) CeladonPrimary else InkSecondary,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = if (isPinned) "已预选" else "加入预选",
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isPinned) CeladonPrimary else InkPrimary
-                                    )
-                                }
+                                LiquidGlassPill(
+                                    text = if (isPinned) "已预选" else "加入预选",
+                                    leadingIcon = if (isPinned) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                                    tier = if (isPinned) LiquidGlassTier.MintTint else LiquidGlassTier.ClearCapsule,
+                                    hazeState = null,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    minHeight = 40.dp,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onTogglePinMarker(selectedMarker) }
+                                )
 
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(13.dp))
-                                        .background(GlassMuted)
-                                        .border(1.dp, GlassBorderSubtle, RoundedCornerShape(13.dp))
-                                        .clickable { onInspectMarkerShop(selectedMarker) }
-                                        .padding(vertical = 9.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = if (SpatialMarkerHelper.normalizeKind(selectedMarker.kind) == "hotel") "酒店档案" else "门店详情",
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = InkPrimary
-                                    )
-                                }
+                                LiquidGlassPill(
+                                    text = if (SpatialMarkerHelper.normalizeKind(selectedMarker.kind) == "hotel") "酒店档案" else "门店详情",
+                                    tier = LiquidGlassTier.ClearCapsule,
+                                    hazeState = null,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    minHeight = 40.dp,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onInspectMarkerShop(selectedMarker) }
+                                )
 
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(13.dp))
-                                        .background(CeladonPrimary)
-                                        .clickable {
-                                            onRequestNavigate(
-                                                NavigationTarget(
-                                                    name = selectedMarker.name,
-                                                    address = selectedMarker.address,
-                                                    lat = selectedMarker.lat,
-                                                    lng = selectedMarker.lng
-                                                )
+                                LiquidGlassPill(
+                                    text = "导航",
+                                    leadingIcon = Icons.Outlined.Navigation,
+                                    tier = LiquidGlassTier.TintedCeladon,
+                                    hazeState = null,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    minHeight = 40.dp,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        onRequestNavigate(
+                                            NavigationTarget(
+                                                name = selectedMarker.name,
+                                                address = selectedMarker.address,
+                                                lat = selectedMarker.lat,
+                                                lng = selectedMarker.lng
                                             )
-                                        }
-                                        .padding(vertical = 9.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Navigation,
-                                        contentDescription = null,
-                                        tint = PureWhite,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = "导航",
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = PureWhite
-                                    )
-                                }
+                                        )
+                                    }
+                                )
                             }
                         }
                     }

@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Hotel
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
@@ -88,7 +89,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -128,9 +131,12 @@ import com.foodagent.app.ui.theme.AccentOrange
 import com.foodagent.app.ui.theme.AccentOrangeSoft
 import com.foodagent.app.ui.theme.AccentRed
 import com.foodagent.app.ui.theme.AccentRedSoft
+import com.foodagent.app.ui.theme.AmberInk
+import com.foodagent.app.ui.theme.AmberSoftGlass
 import com.foodagent.app.ui.theme.CeladonCanvas
 import com.foodagent.app.ui.theme.CeladonCanvasBottom
 import com.foodagent.app.ui.theme.CeladonCanvasTop
+import com.foodagent.app.ui.theme.CeladonDark
 import com.foodagent.app.ui.theme.CeladonDeepInk
 import com.foodagent.app.ui.theme.CeladonPrimary
 import com.foodagent.app.ui.theme.CeladonSoft
@@ -144,9 +150,20 @@ import com.foodagent.app.ui.theme.GlassSurface
 import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
+import com.foodagent.app.ui.theme.LiquidGlassBox
+import com.foodagent.app.ui.theme.LiquidGlassCard
 import com.foodagent.app.ui.theme.LiquidGlassConfirmDialog
+import com.foodagent.app.ui.theme.LiquidGlassOrb
+import com.foodagent.app.ui.theme.LiquidGlassPill
+import com.foodagent.app.ui.theme.LiquidGlassProgressiveEdgeScrim
+import com.foodagent.app.ui.theme.LiquidGlassSlidingSegmentBar
+import com.foodagent.app.ui.theme.LiquidGlassStageHost
+import com.foodagent.app.ui.theme.LiquidGlassTier
 import com.foodagent.app.ui.theme.LiquidGlassUndoBar
 import com.foodagent.app.ui.theme.LocalAdaptiveScreenSpec
+import com.foodagent.app.ui.theme.LocalAuroraHazeState
+import com.foodagent.app.ui.theme.LocalChromeHazeState
+import com.foodagent.app.ui.theme.MintSoft
 import com.foodagent.app.ui.theme.NavigationActionSheet
 import com.foodagent.app.ui.theme.NavigationTarget
 import com.foodagent.app.ui.theme.PhoneDialActionSheet
@@ -156,6 +173,11 @@ import com.foodagent.app.ui.theme.safeBottomDockPadding
 import com.foodagent.app.ui.theme.safeHorizontalEdges
 import com.foodagent.app.ui.theme.safeTopBarPadding
 import com.foodagent.app.ui.theme.turnColorForIndex
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -358,271 +380,40 @@ fun ChatScreen(viewModel: ChatViewModel) {
     }
 
     val screenSpec = LocalAdaptiveScreenSpec.current
-    val canvasGradient = remember {
-        Brush.verticalGradient(listOf(CeladonCanvasTop, CeladonCanvas, CeladonCanvasBottom))
-    }
+    val density = LocalDensity.current
 
     val mainContent: @Composable (Boolean) -> Unit = { isWideLayout ->
         val isCenteredWide = isWideLayout || screenSpec.tier == ScreenSizeTier.MEDIUM
-        Scaffold(
-            containerColor = Color.Transparent,
-            topBar = {
-                ChatTopBar(
-                    activeTitle = activeTitle,
-                    modelReady = uiState.hasLlmApiKey,
-                    statusSubtext = activeSubtext,
-                    mapMarkerCount = conversationMapBundle.markers.size,
-                    pinCount = uiState.pinnedShops.size,
-                    hasUpdateBadge = uiState.appUpdate.hasUpdateBadge,
-                    showMenuButton = !isWideLayout,
-                    onOpenDrawer = { scope.launch { drawerState.open() } },
-                    onOpenConversationMap = {
-                        mapLaunchSpec = MapLaunchSpec(
-                            scope = MapScope.CONVERSATION,
-                            backLabel = "返回对话",
-                            returnToPinboardOnBack = false
-                        )
-                    },
-                    onOpenPinboard = { showPinboardSheet = true },
-                    onOpenSettings = { openSettingsAt(0) }
-                )
-            },
-            bottomBar = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(PureWhite.copy(alpha = 0.96f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (uiState.isViewingArchivedSession) {
-                        ArchivedReadOnlyFooter(
-                            onRestoreNow = { viewModel.restoreSession(uiState.activeSessionId, selectAfterRestore = true) },
-                            modifier = if (isCenteredWide) Modifier.widthIn(max = 680.dp) else Modifier.fillMaxWidth()
-                        )
-                    } else {
-                        ComposerBar(
-                            text = inputText,
-                            onTextChange = { inputText = it },
-                            isStreaming = uiState.isStreaming,
-                            pinnedHotelCount = if (uiState.pinnedHotel != null) 1 else 0,
-                            pinnedRestaurantCount = uiState.pinnedRestaurants.size,
-                            attachPinboard = uiState.attachPinboardOnSend,
-                            onOpenPinboard = { showPinboardSheet = true },
-                            onAppendChip = { chip ->
-                                inputText = if (inputText.isBlank()) chip else "$inputText $chip"
-                            },
-                            onSend = {
-                                val q = inputText.trim()
-                                if (q.isNotEmpty()) {
-                                    if (!uiState.hasLlmApiKey) {
-                                        showMissingKeyDialog = true
-                                    } else {
-                                        inputText = ""
-                                        scope.launch { workspacePagerState.animateScrollToPage(0) }
-                                        viewModel.sendMessage(q)
-                                    }
-                                }
-                            },
-                            onStop = { viewModel.stopStreaming() },
-                            modifier = if (isCenteredWide) Modifier.widthIn(max = 680.dp) else Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(canvasGradient)
-                    .padding(innerPadding),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                val columnMod = if (isCenteredWide) {
+        val warmAurora = uiState.messages.isNotEmpty() &&
+            (workspacePagerState.currentPage == 2 || workspacePagerState.currentPage == 4)
+
+        var topChromeHeightPx by remember { mutableIntStateOf(0) }
+        var bottomChromeHeightPx by remember { mutableIntStateOf(0) }
+        val topChromeDp = with(density) { topChromeHeightPx.toDp() }.coerceAtLeast(96.dp)
+        val bottomChromeDp = with(density) { bottomChromeHeightPx.toDp() }.coerceAtLeast(108.dp)
+
+        LiquidGlassStageHost(
+            warmAurora = warmAurora,
+            modifier = Modifier.fillMaxSize(),
+            scrollableContent = {
+                val contentColumnMod = if (isCenteredWide) {
                     Modifier.widthIn(max = 720.dp).fillMaxHeight()
                 } else {
                     Modifier.fillMaxSize()
                 }
 
-                Column(modifier = columnMod) {
-                    // Calm Read-Only Archived Preview Top Banner
-                    if (uiState.isViewingArchivedSession) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(AccentAmberSoft)
-                                .border(1.dp, AccentAmber.copy(alpha = 0.22f))
-                                .safeHorizontalEdges(spec = screenSpec)
-                                .padding(vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Outlined.Archive, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(18.dp))
-                                Text(
-                                    text = "已归档会话 · 只读预览",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AccentAmber
-                                )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .heightIn(min = 36.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(CeladonPrimary)
-                                    .clickable { viewModel.restoreSession(uiState.activeSessionId, selectAfterRestore = true) }
-                                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(Icons.Outlined.Restore, contentDescription = null, tint = PureWhite, modifier = Modifier.size(15.dp))
-                                Text("立即恢复", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PureWhite)
-                            }
-                        }
-                    }
-
-                    // Slim Quick-Export Banner shown ONLY when Debug Mode is enabled
-                    if (uiState.config.debugModeEnabled) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(CeladonSoft.copy(alpha = 0.85f))
-                                .border(0.8.dp, CeladonPrimary.copy(alpha = 0.25f))
-                                .safeHorizontalEdges(spec = screenSpec)
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { openSettingsAt(5) }
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(CeladonPrimary)
-                                )
-                                Text(
-                                    text = "DEBUG 详细日志录制中 · 自动脱敏",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = CeladonPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .heightIn(min = 34.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(PureWhite)
-                                        .border(1.dp, CeladonPrimary.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
-                                        .clickable { openSettingsAt(5) }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("管理", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .heightIn(min = 34.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(CeladonPrimary)
-                                        .clickable {
-                                            viewModel.shareFullDebugLogs(hostContextForDebug) { msg ->
-                                                android.widget.Toast.makeText(hostContextForDebug, msg, android.widget.Toast.LENGTH_LONG).show()
-                                            }
-                                        }
-                                        .padding(horizontal = 13.dp, vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("一键导出", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
-                                }
-                            }
-                        }
-                    }
-
-                    // Contextual Notices (Missing Key / GPS / Status)
-                    val showMissingKeyGuide = uiState.isInitialized && !uiState.hasLlmApiKey
-                    if (showMissingKeyGuide || !uiState.gpsNotice.isNullOrBlank() || !uiState.statusNotice.isNullOrBlank()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .safeHorizontalEdges(spec = screenSpec)
-                                .padding(vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (showMissingKeyGuide) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(GlassSurface)
-                                        .border(1.dp, AccentAmber.copy(alpha = 0.42f), RoundedCornerShape(16.dp))
-                                        .clickable { openSettingsAt(1) }
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("尚未配置 LLM API Key", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
-                                        Text("默认支持 DeepSeek 标准 OpenAI 接口，填入 Key 即可纯端侧开跑", fontSize = 12.5.sp, color = InkSecondary, lineHeight = 18.sp)
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .heightIn(min = 38.dp)
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(CeladonPrimary)
-                                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text("去配置 →", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
-                                    }
-                                }
-                            }
-                            uiState.gpsNotice?.let { notice ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(AccentBlueSoft)
-                                        .clickable { viewModel.dismissStatusNotice() }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                                ) {
-                                    Text(notice, fontSize = 13.5.sp, color = AccentBlue, lineHeight = 19.sp)
-                                }
-                            }
-                            uiState.statusNotice?.let { notice ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(AccentAmberSoft)
-                                        .clickable { viewModel.dismissStatusNotice() }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                                ) {
-                                    Text(notice, fontSize = 13.5.sp, color = AccentAmber, lineHeight = 19.sp)
-                                }
-                            }
-                        }
-                    }
-
-                    // Main Content: Empty Welcome State (Zero Map) OR 5-Tab Active Workspace
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Box(modifier = contentColumnMod) {
                         if (uiState.messages.isEmpty()) {
                             EmptyWelcomeState(
                                 modelReady = uiState.hasLlmApiKey,
                                 statusText = modelStatusSubtext,
                                 latestSession = uiState.activeSessions.firstOrNull(),
+                                topContentPadding = topChromeDp + 8.dp,
+                                bottomContentPadding = bottomChromeDp + 16.dp,
                                 onOpenSettings = { openSettingsAt(1) },
                                 onResumeSession = { sid -> viewModel.selectSession(sid) },
                                 onPromptSelected = { prompt ->
@@ -635,147 +426,421 @@ fun ChatScreen(viewModel: ChatViewModel) {
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                // 5-Tab Liquid Glass Workspace Strip (`综述` | `门店 N` | `酒店 N` | `行程` | `口碑`)
-                                WorkspaceTabBar(
-                                    currentPage = workspacePagerState.currentPage,
-                                    restaurantCount = allRestaurants.size,
-                                    hotelCount = allHotels.size,
-                                    hasItinerary = latestItineraryPlan != null && (
-                                        latestItineraryPlan.timeline.isNotEmpty() ||
-                                            latestItineraryPlan.routes.isNotEmpty() ||
-                                            latestItineraryPlan.matrixCells.isNotEmpty()
+                            HorizontalPager(
+                                state = workspacePagerState,
+                                modifier = Modifier.fillMaxSize()
+                            ) { page ->
+                                when (page) {
+                                    // Tab 0: 综述 (Multi-turn conversation + Panoramic Map Entry Banner + Non-card Token Footer)
+                                    0 -> LazyColumn(
+                                        state = listState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(
+                                            start = screenSpec.safeStartPadding,
+                                            end = screenSpec.safeEndPadding,
+                                            top = topChromeDp + 10.dp,
+                                            bottom = bottomChromeDp + if (uiState.undoEvent != null) 82.dp else 20.dp
                                         ),
-                                    evidenceCount = allControversies.size + allEvidence.size,
-                                    onSelectTab = { idx ->
-                                        scope.launch { workspacePagerState.animateScrollToPage(idx) }
-                                    }
-                                )
+                                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                                    ) {
+                                        if (!conversationMapBundle.isEmpty) {
+                                            item(key = "conv_map_banner") {
+                                                ConversationPanoramicMapBanner(
+                                                    bundle = conversationMapBundle,
+                                                    onOpenMap = {
+                                                        mapLaunchSpec = MapLaunchSpec(
+                                                            scope = MapScope.CONVERSATION,
+                                                            backLabel = "返回对话",
+                                                            returnToPinboardOnBack = false
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                        }
 
-                                HorizontalPager(
-                                    state = workspacePagerState,
-                                    modifier = Modifier.weight(1f).fillMaxWidth()
-                                ) { page ->
-                                    when (page) {
-                                        // Tab 0: 综述 (Multi-turn conversation + Panoramic Map Entry Banner + Non-card Token Footer)
-                                        0 -> LazyColumn(
-                                            state = listState,
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentPadding = PaddingValues(
+                                        items(uiState.messages, key = { it.id }) { message ->
+                                            if (message.role == MessageRole.USER) {
+                                                UserMessageBubble(message.content)
+                                            } else {
+                                                AssistantOverviewTurnBlock(
+                                                    message = message,
+                                                    onJumpToShops = {
+                                                        scope.launch { workspacePagerState.animateScrollToPage(1) }
+                                                    },
+                                                    onJumpToHotels = {
+                                                        scope.launch { workspacePagerState.animateScrollToPage(2) }
+                                                    },
+                                                    onJumpToItinerary = {
+                                                        scope.launch { workspacePagerState.animateScrollToPage(3) }
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // Tab 1: 门店 (Category-filtered restaurant cards)
+                                    1 -> Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(
                                                 start = screenSpec.safeStartPadding,
                                                 end = screenSpec.safeEndPadding,
-                                                top = 14.dp,
-                                                bottom = if (uiState.undoEvent != null) 80.dp else 20.dp
-                                            ),
-                                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                                        ) {
-                                            // Multi-Turn Panoramic Map Banner Card (ONLY when candidates exist!)
-                                            if (!conversationMapBundle.isEmpty) {
-                                                item(key = "conv_map_banner") {
-                                                    ConversationPanoramicMapBanner(
-                                                        bundle = conversationMapBundle,
-                                                        onOpenMap = {
-                                                            mapLaunchSpec = MapLaunchSpec(
-                                                                scope = MapScope.CONVERSATION,
-                                                                backLabel = "返回对话",
-                                                                returnToPinboardOnBack = false
-                                                            )
-                                                        }
-                                                    )
+                                                top = topChromeDp + 10.dp,
+                                                bottom = bottomChromeDp + 24.dp
+                                            )
+                                    ) {
+                                        RestaurantCardsSection(
+                                            restaurants = allRestaurants,
+                                            pinnedShops = uiState.pinnedShops,
+                                            onTogglePin = { viewModel.togglePinShop(it) },
+                                            onInspectShop = { viewModel.openShopDetail(it) }
+                                        )
+                                    }
+
+                                    // Tab 2: 酒店 (Ctrip hotel cards -> Pin as Origin Hotel, NEVER auto-send LLM!)
+                                    2 -> Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(
+                                                start = screenSpec.safeStartPadding,
+                                                end = screenSpec.safeEndPadding,
+                                                top = topChromeDp + 10.dp,
+                                                bottom = bottomChromeDp + 24.dp
+                                            )
+                                    ) {
+                                        HotelsTabSection(
+                                            hotels = allHotels,
+                                            matrixCells = allMatrixCells,
+                                            pinnedHotel = uiState.pinnedHotel,
+                                            onRequestPinHotel = handleRequestPinHotel,
+                                            onRequestExternalJump = { activeExternalJump = it }
+                                        )
+                                    }
+
+                                    // Tab 3: 行程 (3 sub-segments: 时间轴 / 高德路段 / 通勤矩阵)
+                                    3 -> Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(
+                                                start = screenSpec.safeStartPadding,
+                                                end = screenSpec.safeEndPadding,
+                                                top = topChromeDp + 10.dp,
+                                                bottom = bottomChromeDp + 24.dp
+                                            )
+                                    ) {
+                                        ItineraryTabSection(
+                                            plan = latestItineraryPlan,
+                                            allMarkers = conversationMapBundle.markers,
+                                            onRequestNavigate = { activeNavigationTarget = it }
+                                        )
+                                    }
+
+                                    // Tab 4: 口碑 (2 sub-segments: 双面争议 / 小红书点评原帖)
+                                    else -> Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(
+                                                start = screenSpec.safeStartPadding,
+                                                end = screenSpec.safeEndPadding,
+                                                top = topChromeDp + 10.dp,
+                                                bottom = bottomChromeDp + 24.dp
+                                            )
+                                    ) {
+                                        EvidenceAndControversySection(
+                                            controversies = allControversies,
+                                            evidence = allEvidence
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            floatingOverlay = {
+                // =================================================================
+                // TOP FLOATING LIQUID GLASS CHROME (Progressive Blur + TopBar + 5-Tab Lens)
+                // =================================================================
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    LiquidGlassProgressiveEdgeScrim(
+                        isTop = true,
+                        height = topChromeDp + 16.dp
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .then(if (isCenteredWide) Modifier.widthIn(max = 720.dp) else Modifier.fillMaxWidth())
+                            .onGloballyPositioned { topChromeHeightPx = it.size.height },
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ChatTopBar(
+                            activeTitle = activeTitle,
+                            modelReady = uiState.hasLlmApiKey,
+                            statusSubtext = activeSubtext,
+                            mapMarkerCount = conversationMapBundle.markers.size,
+                            pinCount = uiState.pinnedShops.size,
+                            hasUpdateBadge = uiState.appUpdate.hasUpdateBadge,
+                            showMenuButton = !isWideLayout,
+                            onOpenDrawer = { scope.launch { drawerState.open() } },
+                            onOpenConversationMap = {
+                                mapLaunchSpec = MapLaunchSpec(
+                                    scope = MapScope.CONVERSATION,
+                                    backLabel = "返回对话",
+                                    returnToPinboardOnBack = false
+                                )
+                            },
+                            onOpenPinboard = { showPinboardSheet = true },
+                            onOpenSettings = { openSettingsAt(0) }
+                        )
+
+                        // Calm Read-Only Archived Preview Glass Strip
+                        if (uiState.isViewingArchivedSession) {
+                            LiquidGlassBox(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .safeHorizontalEdges(spec = screenSpec),
+                                tier = LiquidGlassTier.AmberTint,
+                                cornerRadius = 18.dp,
+                                hazeState = LocalChromeHazeState.current
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Outlined.Archive, contentDescription = null, tint = AmberInk, modifier = Modifier.size(17.dp))
+                                        Text(
+                                            text = "已归档会话 · 只读预览",
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = AmberInk
+                                        )
+                                    }
+                                    LiquidGlassPill(
+                                        text = "立即恢复",
+                                        leadingIcon = Icons.Outlined.Restore,
+                                        tier = LiquidGlassTier.TintedCeladon,
+                                        hazeState = null,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        minHeight = 32.dp,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                                        onClick = { viewModel.restoreSession(uiState.activeSessionId, selectAfterRestore = true) }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Slim Floating Liquid Glass DEBUG Strip (matching Figma Screen 01!)
+                        if (uiState.config.debugModeEnabled) {
+                            LiquidGlassBox(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .safeHorizontalEdges(spec = screenSpec),
+                                tier = LiquidGlassTier.MintTint,
+                                cornerRadius = 18.dp,
+                                hazeState = LocalChromeHazeState.current
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { openSettingsAt(5) }
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(CeladonPrimary)
+                                        )
+                                        Text(
+                                            text = "DEBUG 详细日志录制中 · 自动脱敏",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = CeladonPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        LiquidGlassPill(
+                                            text = "管理",
+                                            tier = LiquidGlassTier.ClearCapsule,
+                                            hazeState = null,
+                                            textColor = CeladonPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            minHeight = 30.dp,
+                                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp),
+                                            onClick = { openSettingsAt(5) }
+                                        )
+                                        LiquidGlassPill(
+                                            text = "一键导出",
+                                            tier = LiquidGlassTier.TintedCeladon,
+                                            hazeState = null,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            minHeight = 30.dp,
+                                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp),
+                                            onClick = {
+                                                viewModel.shareFullDebugLogs(hostContextForDebug) { msg ->
+                                                    android.widget.Toast.makeText(hostContextForDebug, msg, android.widget.Toast.LENGTH_LONG).show()
                                                 }
                                             }
-
-                                            items(uiState.messages, key = { it.id }) { message ->
-                                                if (message.role == MessageRole.USER) {
-                                                    UserMessageBubble(message.content)
-                                                } else {
-                                                    AssistantOverviewTurnBlock(
-                                                        message = message,
-                                                        onJumpToShops = {
-                                                            scope.launch { workspacePagerState.animateScrollToPage(1) }
-                                                        },
-                                                        onJumpToHotels = {
-                                                            scope.launch { workspacePagerState.animateScrollToPage(2) }
-                                                        },
-                                                        onJumpToItinerary = {
-                                                            scope.launch { workspacePagerState.animateScrollToPage(3) }
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        // Tab 1: 门店 (Category-filtered restaurant cards)
-                                        1 -> Column(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .verticalScroll(rememberScrollState())
-                                                .padding(start = screenSpec.safeStartPadding, end = screenSpec.safeEndPadding, top = 14.dp, bottom = 28.dp)
-                                        ) {
-                                            RestaurantCardsSection(
-                                                restaurants = allRestaurants,
-                                                pinnedShops = uiState.pinnedShops,
-                                                onTogglePin = { viewModel.togglePinShop(it) },
-                                                onInspectShop = { viewModel.openShopDetail(it) }
-                                            )
-                                        }
-
-                                        // Tab 2: 酒店 (Ctrip hotel cards -> Pin as Origin Hotel, NEVER auto-send LLM!)
-                                        2 -> Column(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .verticalScroll(rememberScrollState())
-                                                .padding(start = screenSpec.safeStartPadding, end = screenSpec.safeEndPadding, top = 14.dp, bottom = 28.dp)
-                                        ) {
-                                            HotelsTabSection(
-                                                hotels = allHotels,
-                                                matrixCells = allMatrixCells,
-                                                pinnedHotel = uiState.pinnedHotel,
-                                                onRequestPinHotel = handleRequestPinHotel,
-                                                onRequestExternalJump = { activeExternalJump = it }
-                                            )
-                                        }
-
-                                        // Tab 3: 行程 (3 sub-segments: 时间轴 / 高德路段 / 通勤矩阵)
-                                        3 -> Column(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .verticalScroll(rememberScrollState())
-                                                .padding(start = screenSpec.safeStartPadding, end = screenSpec.safeEndPadding, top = 14.dp, bottom = 28.dp)
-                                        ) {
-                                            ItineraryTabSection(
-                                                plan = latestItineraryPlan,
-                                                allMarkers = conversationMapBundle.markers,
-                                                onRequestNavigate = { activeNavigationTarget = it }
-                                            )
-                                        }
-
-                                        // Tab 4: 口碑 (2 sub-segments: 双面争议 / 小红书点评原帖)
-                                        else -> Column(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .verticalScroll(rememberScrollState())
-                                                .padding(start = screenSpec.safeStartPadding, end = screenSpec.safeEndPadding, top = 14.dp, bottom = 28.dp)
-                                        ) {
-                                            EvidenceAndControversySection(
-                                                controversies = allControversies,
-                                                evidence = allEvidence
-                                            )
-                                        }
+                                        )
                                     }
                                 }
                             }
                         }
 
-                        // Floating Dark-Glass Undo Snackbar (docked safely at bottom above Composer)
+                        // Floating 5-Tab Sliding Liquid Glass Workspace Bar (when conversation active)
+                        if (uiState.messages.isNotEmpty()) {
+                            WorkspaceTabBar(
+                                currentPage = workspacePagerState.currentPage,
+                                continuousPagePosition = workspacePagerState.currentPage + workspacePagerState.currentPageOffsetFraction,
+                                restaurantCount = allRestaurants.size,
+                                hotelCount = allHotels.size,
+                                hasItinerary = latestItineraryPlan != null && (
+                                    latestItineraryPlan.timeline.isNotEmpty() ||
+                                        latestItineraryPlan.routes.isNotEmpty() ||
+                                        latestItineraryPlan.matrixCells.isNotEmpty()
+                                    ),
+                                evidenceCount = allControversies.size + allEvidence.size,
+                                onSelectTab = { idx ->
+                                    scope.launch { workspacePagerState.animateScrollToPage(idx) }
+                                }
+                            )
+                        }
+
+                        // Contextual Notices (Missing Key / GPS / Status)
+                        val showMissingKeyGuide = uiState.isInitialized && !uiState.hasLlmApiKey
+                        if (showMissingKeyGuide || !uiState.gpsNotice.isNullOrBlank() || !uiState.statusNotice.isNullOrBlank()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .safeHorizontalEdges(spec = screenSpec),
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                if (showMissingKeyGuide) {
+                                    LiquidGlassBox(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        tier = LiquidGlassTier.RegularControl,
+                                        cornerRadius = 18.dp,
+                                        hazeState = LocalChromeHazeState.current,
+                                        customBorderColor = AccentAmber.copy(alpha = 0.48f),
+                                        onClick = { openSettingsAt(1) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text("尚未配置 LLM API Key", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                                                Text("默认支持 DeepSeek 标准 OpenAI 接口，填入 Key 即可纯端侧开跑", fontSize = 12.sp, color = InkSecondary, lineHeight = 17.sp)
+                                            }
+                                            LiquidGlassPill(
+                                                text = "去配置 →",
+                                                tier = LiquidGlassTier.TintedCeladon,
+                                                hazeState = null,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                minHeight = 34.dp,
+                                                onClick = { openSettingsAt(1) }
+                                            )
+                                        }
+                                    }
+                                }
+                                uiState.gpsNotice?.let { notice ->
+                                    LiquidGlassBox(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        tier = LiquidGlassTier.ClearCapsule,
+                                        cornerRadius = 16.dp,
+                                        hazeState = LocalChromeHazeState.current,
+                                        customBorderColor = AccentBlue.copy(alpha = 0.35f),
+                                        onClick = { viewModel.dismissStatusNotice() }
+                                    ) {
+                                        Text(
+                                            text = notice,
+                                            fontSize = 13.sp,
+                                            color = AccentBlue,
+                                            lineHeight = 19.sp,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                                        )
+                                    }
+                                }
+                                uiState.statusNotice?.let { notice ->
+                                    LiquidGlassBox(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        tier = LiquidGlassTier.AmberTint,
+                                        cornerRadius = 16.dp,
+                                        hazeState = LocalChromeHazeState.current,
+                                        onClick = { viewModel.dismissStatusNotice() }
+                                    ) {
+                                        Text(
+                                            text = notice,
+                                            fontSize = 13.sp,
+                                            color = AmberInk,
+                                            lineHeight = 19.sp,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // =================================================================
+                // BOTTOM FLOATING LIQUID GLASS COMPOSER + UNDO SNACKBAR
+                // =================================================================
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    LiquidGlassProgressiveEdgeScrim(
+                        isTop = false,
+                        height = bottomChromeDp + 28.dp
+                    )
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         val undoEv = uiState.undoEvent
-                        androidx.compose.animation.AnimatedVisibility(
+                        AnimatedVisibility(
                             visible = undoEv != null,
                             enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 }),
-                            exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 2 }),
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 12.dp)
+                            exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 2 })
                         ) {
                             if (undoEv != null) {
                                 val msg = when (undoEv) {
@@ -786,14 +851,56 @@ fun ChatScreen(viewModel: ChatViewModel) {
                                     message = msg,
                                     actionLabel = "撤销",
                                     onAction = { viewModel.undoLastAction() },
-                                    onDismiss = { viewModel.dismissUndoEvent() }
+                                    onDismiss = { viewModel.dismissUndoEvent() },
+                                    modifier = if (isCenteredWide) Modifier.widthIn(max = 680.dp) else Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { bottomChromeHeightPx = it.size.height },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (uiState.isViewingArchivedSession) {
+                                ArchivedReadOnlyFooter(
+                                    onRestoreNow = { viewModel.restoreSession(uiState.activeSessionId, selectAfterRestore = true) },
+                                    modifier = if (isCenteredWide) Modifier.widthIn(max = 680.dp) else Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                ComposerBar(
+                                    text = inputText,
+                                    onTextChange = { inputText = it },
+                                    isStreaming = uiState.isStreaming,
+                                    pinnedHotelCount = if (uiState.pinnedHotel != null) 1 else 0,
+                                    pinnedRestaurantCount = uiState.pinnedRestaurants.size,
+                                    attachPinboard = uiState.attachPinboardOnSend,
+                                    onOpenPinboard = { showPinboardSheet = true },
+                                    onAppendChip = { chip ->
+                                        inputText = if (inputText.isBlank()) chip else "$inputText $chip"
+                                    },
+                                    onSend = {
+                                        val q = inputText.trim()
+                                        if (q.isNotEmpty()) {
+                                            if (!uiState.hasLlmApiKey) {
+                                                showMissingKeyDialog = true
+                                            } else {
+                                                inputText = ""
+                                                scope.launch { workspacePagerState.animateScrollToPage(0) }
+                                                viewModel.sendMessage(q)
+                                            }
+                                        }
+                                    },
+                                    onStop = { viewModel.stopStreaming() },
+                                    modifier = if (isCenteredWide) Modifier.widthIn(max = 680.dp) else Modifier.fillMaxWidth()
                                 )
                             }
                         }
                     }
                 }
             }
-        }
+        )
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -801,8 +908,8 @@ fun ChatScreen(viewModel: ChatViewModel) {
         if (isWideTablet) {
             Row(modifier = Modifier.fillMaxSize().background(CeladonCanvas)) {
                 Surface(
-                    color = PureWhite,
-                    modifier = Modifier.width(284.dp).fillMaxHeight()
+                    color = Color(0xF0F7FBFA),
+                    modifier = Modifier.width(296.dp).fillMaxHeight()
                 ) {
                     SessionHistoryDrawerContent(
                         sessions = uiState.activeSessions,
@@ -812,6 +919,7 @@ fun ChatScreen(viewModel: ChatViewModel) {
                         statusText = modelStatusSubtext,
                         versionName = uiState.appUpdate.currentVersionName,
                         hasUpdateBadge = uiState.appUpdate.hasUpdateBadge,
+                        onCloseDrawer = null,
                         onNewChat = { viewModel.startNewSession() },
                         onSelectSession = { sid -> viewModel.selectSession(sid) },
                         onArchiveSession = { sid -> viewModel.archiveSession(sid) },
@@ -825,12 +933,27 @@ fun ChatScreen(viewModel: ChatViewModel) {
                 }
             }
         } else {
+            val drawerBackdropHaze = remember { HazeState() }
             ModalNavigationDrawer(
                 drawerState = drawerState,
+                scrimColor = Color(0x52081719),
                 drawerContent = {
+                    val drawerShape = RoundedCornerShape(topEnd = 36.dp, bottomEnd = 36.dp)
                     ModalDrawerSheet(
-                        drawerContainerColor = PureWhite.copy(alpha = 0.98f),
-                        modifier = Modifier.width(304.dp)
+                        drawerShape = drawerShape,
+                        drawerContainerColor = Color.Transparent,
+                        modifier = Modifier
+                            .width(312.dp)
+                            .clip(drawerShape)
+                            .hazeEffect(
+                                state = drawerBackdropHaze,
+                                style = HazeStyle(
+                                    backgroundColor = CeladonCanvas,
+                                    tint = HazeTint(Color(0xDDF7FBFA)),
+                                    blurRadius = 26.dp,
+                                    noiseFactor = 0.015f
+                                )
+                            )
                     ) {
                         SessionHistoryDrawerContent(
                             sessions = uiState.activeSessions,
@@ -840,6 +963,7 @@ fun ChatScreen(viewModel: ChatViewModel) {
                             statusText = modelStatusSubtext,
                             versionName = uiState.appUpdate.currentVersionName,
                             hasUpdateBadge = uiState.appUpdate.hasUpdateBadge,
+                            onCloseDrawer = { scope.launch { drawerState.close() } },
                             onNewChat = {
                                 viewModel.startNewSession()
                                 scope.launch { drawerState.close() }
@@ -861,7 +985,13 @@ fun ChatScreen(viewModel: ChatViewModel) {
                     }
                 }
             ) {
-                mainContent(false)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .hazeSource(state = drawerBackdropHaze)
+                ) {
+                    mainContent(false)
+                }
             }
         }
     }
@@ -1162,174 +1292,132 @@ private fun ChatTopBar(
     onOpenSettings: () -> Unit
 ) {
     val spec = LocalAdaptiveScreenSpec.current
-    Column(
+    val compactTopBar = spec.tier == ScreenSizeTier.COMPACT
+    val orbSize = if (compactTopBar) 40.dp else 42.dp
+    val chromeHaze = LocalChromeHazeState.current
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(PureWhite.copy(alpha = 0.94f))
             .safeTopBarPadding()
+            .heightIn(min = spec.topBarHeight)
+            .safeHorizontalEdges(spec = spec)
+            .padding(top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = spec.topBarHeight)
-                .safeHorizontalEdges(spec = spec)
-                .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            if (showMenuButton) {
+                LiquidGlassOrb(
+                    icon = Icons.Outlined.Menu,
+                    contentDescription = "历史会话",
+                    onClick = onOpenDrawer,
+                    size = orbSize,
+                    iconSize = 20.dp,
+                    tier = LiquidGlassTier.ClearCapsule,
+                    hazeState = chromeHaze
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(enabled = !modelReady, onClick = onOpenSettings),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                if (showMenuButton) {
+                Text(
+                    text = activeTitle,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = InkPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(spec.iconTouchSize)
+                            .size(7.dp)
                             .clip(CircleShape)
-                            .background(GlassMuted)
-                            .clickable(onClick = onOpenDrawer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Menu,
-                            contentDescription = "历史会话",
-                            tint = InkPrimary,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(enabled = !modelReady, onClick = onOpenSettings),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
+                            .background(if (modelReady) CeladonPrimary else AccentAmber)
+                    )
                     Text(
-                        text = activeTitle,
-                        fontSize = 17.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = InkPrimary,
+                        text = statusSubtext,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (modelReady) InkSecondary else AccentAmber,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (modelReady) CeladonPrimary else AccentAmber)
-                        )
-                        Text(
-                            text = statusSubtext,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (modelReady) InkSecondary else AccentAmber,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            val compactTopBar = spec.tier == ScreenSizeTier.COMPACT
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (compactTopBar) 5.dp else 8.dp)
-            ) {
-                // On-Demand Map Pill: ONLY visible when the conversation has retrieved candidates!
-                if (mapMarkerCount > 0) {
-                    Row(
-                        modifier = Modifier
-                            .heightIn(min = if (compactTopBar) 36.dp else spec.chipHeight)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(CeladonPrimary)
-                            .clickable(onClick = onOpenConversationMap)
-                            .padding(horizontal = if (compactTopBar) 9.dp else 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.LocationOn,
-                            contentDescription = "打开对话地图",
-                            tint = PureWhite,
-                            modifier = Modifier.size(if (compactTopBar) 14.dp else 16.dp)
-                        )
-                        Text(
-                            text = "地图 $mapMarkerCount",
-                            fontSize = if (compactTopBar) 12.5.sp else 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PureWhite,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                // Celadon Soft Pinboard Pill
-                Row(
-                    modifier = Modifier
-                        .heightIn(min = if (compactTopBar) 36.dp else spec.chipHeight)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (pinCount > 0) CeladonSoft else GlassMuted)
-                        .border(
-                            1.dp,
-                            if (pinCount > 0) CeladonSoftBorder else GlassBorderSubtle,
-                            RoundedCornerShape(999.dp)
-                        )
-                        .clickable(onClick = onOpenPinboard)
-                        .padding(horizontal = if (compactTopBar) 9.dp else 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Text(
-                        text = if (pinCount > 0) "预选 $pinCount" else "预选",
-                        fontSize = if (compactTopBar) 12.5.sp else 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (pinCount > 0) CeladonPrimary else InkPrimary,
-                        maxLines = 1
-                    )
-                }
-
-                // Settings Button (with subtle Celadon dot when a new GitHub Release is available)
-                Box {
-                    Box(
-                        modifier = Modifier
-                            .size(spec.iconTouchSize)
-                            .clip(CircleShape)
-                            .background(if (modelReady) GlassMuted else AccentAmberSoft)
-                            .clickable(onClick = onOpenSettings),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Tune,
-                            contentDescription = "配置",
-                            tint = if (modelReady) InkSecondary else AccentAmber,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    if (hasUpdateBadge) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(CeladonPrimary)
-                                .border(1.5.dp, PureWhite, CircleShape)
-                        )
-                    }
                 }
             }
         }
-        HorizontalDivider(color = GlassBorderSubtle)
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compactTopBar) 5.dp else 7.dp)
+        ) {
+            if (mapMarkerCount > 0) {
+                LiquidGlassPill(
+                    text = "地图 $mapMarkerCount",
+                    leadingDotColor = MintSoft,
+                    tier = LiquidGlassTier.TintedCeladon,
+                    hazeState = chromeHaze,
+                    fontSize = if (compactTopBar) 12.sp else 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    minHeight = if (compactTopBar) 36.dp else 38.dp,
+                    contentPadding = PaddingValues(horizontal = if (compactTopBar) 10.dp else 12.dp, vertical = 6.dp),
+                    onClick = onOpenConversationMap
+                )
+            }
+
+            LiquidGlassPill(
+                text = if (pinCount > 0) "预选 $pinCount" else "预选",
+                tier = if (pinCount > 0) LiquidGlassTier.MintTint else LiquidGlassTier.ClearCapsule,
+                hazeState = chromeHaze,
+                textColor = if (pinCount > 0) CeladonDark else InkPrimary,
+                fontSize = if (compactTopBar) 12.sp else 13.sp,
+                fontWeight = FontWeight.Bold,
+                minHeight = if (compactTopBar) 36.dp else 38.dp,
+                contentPadding = PaddingValues(horizontal = if (compactTopBar) 10.dp else 12.dp, vertical = 6.dp),
+                onClick = onOpenPinboard
+            )
+
+            Box {
+                LiquidGlassOrb(
+                    icon = Icons.Outlined.Tune,
+                    contentDescription = "配置",
+                    onClick = onOpenSettings,
+                    size = orbSize,
+                    iconSize = 19.dp,
+                    tier = if (modelReady) LiquidGlassTier.ClearCapsule else LiquidGlassTier.AmberTint,
+                    iconTint = if (modelReady) InkPrimary else AmberInk,
+                    hazeState = chromeHaze
+                )
+                if (hasUpdateBadge) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(CeladonPrimary)
+                            .border(1.5.dp, PureWhite, CircleShape)
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun WorkspaceTabBar(
     currentPage: Int,
+    continuousPagePosition: Float,
     restaurantCount: Int,
     hotelCount: Int,
     hasItinerary: Boolean,
@@ -1342,65 +1430,43 @@ private fun WorkspaceTabBar(
         if (restaurantCount > 0) "门店 $restaurantCount" else "门店",
         if (hotelCount > 0) "酒店 $hotelCount" else "酒店",
         if (hasItinerary) "行程 ●" else "行程",
-        if (evidenceCount > 0) "口碑" else "口碑"
+        "口碑"
     )
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(PureWhite.copy(alpha = 0.92f))
+            .safeHorizontalEdges(spec = spec)
+            .padding(bottom = 2.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .safeHorizontalEdges(spec = spec)
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            tabs.forEachIndexed { idx, label ->
-                val active = currentPage == idx
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = spec.chipHeight)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (active) CeladonSoft else Color.Transparent)
-                        .clickable { onSelectTab(idx) }
-                        .padding(horizontal = 2.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        fontSize = if (spec.tier == ScreenSizeTier.COMPACT) 12.5.sp else 14.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        color = if (active) CeladonPrimary else InkSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-        HorizontalDivider(color = GlassBorderSubtle)
+        LiquidGlassSlidingSegmentBar(
+            labels = tabs,
+            selectedIndex = currentPage,
+            continuousPosition = continuousPagePosition,
+            onSelect = onSelectTab,
+            activeTier = LiquidGlassTier.TintedCeladon,
+            trackTier = LiquidGlassTier.ClearCapsule,
+            hazeState = LocalChromeHazeState.current,
+            height = 44.dp,
+            fontSize = if (spec.tier == ScreenSizeTier.COMPACT) 12.5.sp else 13.5.sp
+        )
     }
 }
 
 /**
- * Multi-Turn Panoramic Conversation Map Entry Banner inside `综述` tab (matches prototype Screen 2).
+ * Multi-Turn Panoramic Conversation Map Entry Banner inside `综述` tab (Liquid Glass optical card).
  */
 @Composable
 private fun ConversationPanoramicMapBanner(
     bundle: ConversationMapBundle,
     onOpenMap: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpenMap),
-        shape = RoundedCornerShape(18.dp),
-        color = GlassSurface,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, CeladonSoftBorder)
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 22.dp,
+        tier = LiquidGlassTier.RegularControl,
+        borderColor = CeladonSoftBorder,
+        onClick = onOpenMap
     ) {
         Column(
             modifier = Modifier
@@ -1427,31 +1493,27 @@ private fun ConversationPanoramicMapBanner(
                         overflow = TextOverflow.Ellipsis
                     )
                     if (bundle.turns.size > 1) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(CeladonSoft)
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = "${bundle.turns.size} 轮分色",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CeladonPrimary
-                            )
-                        }
+                        LiquidGlassPill(
+                            text = "${bundle.turns.size} 轮分色",
+                            tier = LiquidGlassTier.MintTint,
+                            hazeState = null,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            minHeight = 24.dp,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            shadowElevation = 0.dp
+                        )
                     }
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "进地图 →",
-                    fontSize = 14.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = CeladonPrimary
                 )
             }
 
-            // Full-width multi-turn color dot legend preview strip (never clipped!)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1488,6 +1550,8 @@ private fun EmptyWelcomeState(
     modelReady: Boolean,
     statusText: String,
     latestSession: SessionThread?,
+    topContentPadding: androidx.compose.ui.unit.Dp,
+    bottomContentPadding: androidx.compose.ui.unit.Dp,
     onOpenSettings: () -> Unit,
     onResumeSession: (String) -> Unit,
     onPromptSelected: (String) -> Unit,
@@ -1498,23 +1562,20 @@ private fun EmptyWelcomeState(
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .safeHorizontalEdges(spec = spec)
-            .padding(vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(15.dp)
+            .padding(top = topContentPadding, bottom = bottomContentPadding),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Pure On-Device Runtime Glass Pill
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenSettings),
-            shape = RoundedCornerShape(16.dp),
-            color = GlassSurface,
-            shadowElevation = 1.dp,
-            border = BorderStroke(1.dp, GlassBorder)
+        // Pure On-Device Runtime Glass Pill (matching Figma Screen 01!)
+        LiquidGlassBox(
+            modifier = Modifier.fillMaxWidth(),
+            tier = LiquidGlassTier.ClearCapsule,
+            cornerRadius = 999.dp,
+            onClick = onOpenSettings
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                    .padding(horizontal = 15.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1526,28 +1587,28 @@ private fun EmptyWelcomeState(
                 )
                 Text(
                     text = "纯端侧探店与出行工作台",
-                    fontSize = 13.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = InkPrimary
                 )
                 Text(
                     text = "· $statusText",
-                    fontSize = 12.5.sp,
-                    color = if (modelReady) InkMuted else AccentAmber,
+                    fontSize = 12.sp,
+                    color = if (modelReady) InkSecondary else AccentAmber,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
-        // Fresh Porcelain Editorial Hero Title
+        // Fresh Editorial Hero Title
         Column(
-            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = "去哪吃，怎么排行程？",
-                fontSize = if (spec.tier == ScreenSizeTier.COMPACT) 24.sp else 26.sp,
+                fontSize = if (spec.tier == ScreenSizeTier.COMPACT) 25.sp else 27.sp,
                 fontWeight = FontWeight.Bold,
                 color = InkPrimary,
                 lineHeight = 35.sp,
@@ -1555,9 +1616,9 @@ private fun EmptyWelcomeState(
             )
             Text(
                 text = "本机直连小红书食客真评、大众点评红黑榜、携程酒店口碑与高德实测路网，零部署自主推理吃住行方案。",
-                fontSize = 15.sp,
+                fontSize = 14.5.sp,
                 color = InkSecondary,
-                lineHeight = 23.sp
+                lineHeight = 22.sp
             )
         }
 
@@ -1565,8 +1626,9 @@ private fun EmptyWelcomeState(
         ScenarioDiscoveryCard(
             title = "本地早茶与地道小吃",
             badge = "多源核验",
-            badgeBg = CeladonSoft,
-            badgeFg = CeladonPrimary,
+            badgeTier = LiquidGlassTier.MintTint,
+            iconBg = MintSoft,
+            iconTint = CeladonPrimary,
             promptPreview = "“泰州本地人常去的早茶和特色小吃有哪些？”",
             icon = Icons.Outlined.LocalCafe,
             onClick = { onPromptSelected("泰州本地人常去的早茶和特色小吃有哪些？") }
@@ -1575,8 +1637,9 @@ private fun EmptyWelcomeState(
         ScenarioDiscoveryCard(
             title = "跨城住哪最顺路？",
             badge = "携程+高德",
-            badgeBg = AccentBlueSoft,
-            badgeFg = AccentBlue,
+            badgeTier = LiquidGlassTier.ClearCapsule,
+            iconBg = AccentBlueSoft,
+            iconTint = AccentBlue,
             promptPreview = "“本周五入住泰州，找 200 内 2024+ 华住/如家酒店，吃早茶方便”",
             icon = Icons.Outlined.Hotel,
             onClick = {
@@ -1589,8 +1652,9 @@ private fun EmptyWelcomeState(
         ScenarioDiscoveryCard(
             title = "模糊时间与朋友汇合",
             badge = "防打烊算路",
-            badgeBg = AccentOrangeSoft,
-            badgeFg = AccentOrange,
+            badgeTier = LiquidGlassTier.AmberTint,
+            iconBg = AmberSoftGlass,
+            iconTint = AmberInk,
             promptPreview = "“半小时后到酒店休整 40 分钟，朋友 11:30 从泰州站过来汇合，避开打烊”",
             icon = Icons.Outlined.Schedule,
             onClick = {
@@ -1598,40 +1662,43 @@ private fun EmptyWelcomeState(
             }
         )
 
-        // Resume Latest Active Session Card
+        // Resume Latest Active Session Liquid Glass Card
         if (latestSession != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(GlassSurface)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
-                    .clickable { onResumeSession(latestSession.sessionId) }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 22.dp,
+                tier = LiquidGlassTier.ClearCapsule,
+                onClick = { onResumeSession(latestSession.sessionId) }
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("继续上次调研会话", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = InkMuted)
-                    Text(
-                        text = "${latestSession.title} · ${latestSession.restaurantCount} 家候选",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = InkPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Box(
+                Row(
                     modifier = Modifier
-                        .heightIn(min = 42.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(CeladonSoft)
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("恢复", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = CeladonPrimary)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("继续上次调研会话", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = InkMuted)
+                        Text(
+                            text = "${latestSession.title} · ${latestSession.restaurantCount} 家候选",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = InkPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    LiquidGlassPill(
+                        text = "恢复",
+                        tier = LiquidGlassTier.MintTint,
+                        hazeState = null,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        minHeight = 38.dp,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 7.dp),
+                        onClick = { onResumeSession(latestSession.sessionId) }
+                    )
                 }
             }
         }
@@ -1642,21 +1709,18 @@ private fun EmptyWelcomeState(
 private fun ScenarioDiscoveryCard(
     title: String,
     badge: String,
-    badgeBg: Color,
-    badgeFg: Color,
+    badgeTier: LiquidGlassTier,
+    iconBg: Color,
+    iconTint: Color,
     promptPreview: String,
     icon: ImageVector,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = GlassSurface,
-        shadowElevation = 2.dp,
-        tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, GlassBorder)
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 22.dp,
+        tier = LiquidGlassTier.RegularControl,
+        onClick = onClick
     ) {
         Row(
             modifier = Modifier
@@ -1668,11 +1732,11 @@ private fun ScenarioDiscoveryCard(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(badgeBg),
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(iconBg),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(imageVector = icon, contentDescription = null, tint = badgeFg, modifier = Modifier.size(23.dp))
+                Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(23.dp))
             }
 
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1680,23 +1744,25 @@ private fun ScenarioDiscoveryCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(title, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(badgeBg)
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text(badge, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = badgeFg)
-                    }
+                    Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                    LiquidGlassPill(
+                        text = badge,
+                        tier = badgeTier,
+                        hazeState = null,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        minHeight = 24.dp,
+                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 3.dp),
+                        shadowElevation = 0.dp
+                    )
                 }
                 Text(
                     text = promptPreview,
-                    fontSize = 14.sp,
+                    fontSize = 13.5.sp,
                     color = InkSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    lineHeight = 20.5.sp
+                    lineHeight = 20.sp
                 )
             }
 
@@ -1711,19 +1777,18 @@ private fun UserMessageBubble(text: String) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End
     ) {
-        Box(
-            modifier = Modifier
-                .widthIn(max = 324.dp)
-                .clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp))
-                .background(CeladonDeepInk)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+        LiquidGlassBox(
+            modifier = Modifier.widthIn(max = 324.dp),
+            tier = LiquidGlassTier.DarkOverlay,
+            cornerRadius = 22.dp
         ) {
             Text(
                 text = text,
-                fontSize = 15.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = PureWhite,
-                lineHeight = 22.5.sp
+                lineHeight = 22.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
             )
         }
     }
@@ -1750,25 +1815,26 @@ private fun AssistantOverviewTurnBlock(
         }
 
         if (message.error != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(AccentRedSoft)
-                    .border(1.dp, AccentRed.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
-                    .padding(14.dp)
+            LiquidGlassBox(
+                modifier = Modifier.fillMaxWidth(),
+                tier = LiquidGlassTier.RoseTint,
+                cornerRadius = 18.dp
             ) {
-                Text(text = message.error, fontSize = 14.sp, color = AccentRed, lineHeight = 20.5.sp)
+                Text(
+                    text = message.error,
+                    fontSize = 14.sp,
+                    color = AccentRed,
+                    lineHeight = 20.5.sp,
+                    modifier = Modifier.padding(14.dp)
+                )
             }
         }
 
         if (message.content.isNotBlank()) {
-            Surface(
+            LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = GlassSurface,
-                shadowElevation = 1.5.dp,
-                border = BorderStroke(1.dp, GlassBorder)
+                cornerRadius = 24.dp,
+                tier = LiquidGlassTier.RegularControl
             ) {
                 Column(
                     modifier = Modifier
@@ -1778,7 +1844,6 @@ private fun AssistantOverviewTurnBlock(
                 ) {
                     MarkdownText(markdown = message.content)
 
-                    // Compact quick-jump chips to structured tabs when this turn yielded structured entities
                     val hasShops = message.restaurants.isNotEmpty()
                     val hasHotels = message.spatialPlan?.hotelCandidates?.isNotEmpty() == true
                     val hasPlan = message.spatialPlan?.let {
@@ -1789,21 +1854,20 @@ private fun AssistantOverviewTurnBlock(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (hasShops) {
-                                TabJumpPill("查看 ${message.restaurants.size} 家门店 →", onJumpToShops)
+                                TabJumpPill("查看 ${message.restaurants.size} 家门店 →", LiquidGlassTier.MintTint, onJumpToShops)
                             }
                             if (hasHotels) {
-                                TabJumpPill("查看 ${message.spatialPlan!!.hotelCandidates.size} 家酒店 →", onJumpToHotels)
+                                TabJumpPill("查看 ${message.spatialPlan!!.hotelCandidates.size} 家酒店 →", LiquidGlassTier.ClearCapsule, onJumpToHotels)
                             }
                             if (hasPlan) {
-                                TabJumpPill("查看行程与高德算路 →", onJumpToItinerary)
+                                TabJumpPill("查看行程与高德算路 →", LiquidGlassTier.TintedCeladon, onJumpToItinerary)
                             }
                         }
                     }
 
-                    // De-Cardified Hairline Typographic Token Usage Footnote (ZERO rounded card!)
                     val usage = message.tokenUsage
                     if (!message.isStreaming && usage != null && usage.totalTokens > 0) {
                         TokenUsageFootnote(usage = usage)
@@ -1820,18 +1884,21 @@ private fun AssistantOverviewTurnBlock(
 }
 
 @Composable
-private fun TabJumpPill(label: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .heightIn(min = 38.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(CeladonSoft)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(text = label, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = CeladonPrimary)
-    }
+private fun TabJumpPill(
+    label: String,
+    tier: LiquidGlassTier = LiquidGlassTier.MintTint,
+    onClick: () -> Unit
+) {
+    LiquidGlassPill(
+        text = label,
+        tier = tier,
+        hazeState = null,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
+        minHeight = 36.dp,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+        onClick = onClick
+    )
 }
 
 /**
@@ -1908,35 +1975,39 @@ private fun ArchivedReadOnlyFooter(
     modifier: Modifier = Modifier
 ) {
     val spec = LocalAdaptiveScreenSpec.current
-    Column(
+    Box(
         modifier = modifier
             .safeBottomDockPadding()
-            .background(PureWhite.copy(alpha = 0.96f))
+            .safeHorizontalEdges(spec = spec)
+            .padding(top = 6.dp, bottom = 10.dp)
     ) {
-        HorizontalDivider(color = GlassBorderSubtle)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .safeHorizontalEdges(spec = spec)
-                .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        LiquidGlassBox(
+            modifier = Modifier.fillMaxWidth(),
+            tier = LiquidGlassTier.ClearCapsule,
+            cornerRadius = 999.dp,
+            hazeState = LocalChromeHazeState.current
         ) {
-            Text(
-                text = "该会话已归档（只读模式）",
-                fontSize = 14.sp,
-                color = InkMuted
-            )
-            Box(
+            Row(
                 modifier = Modifier
-                    .heightIn(min = 42.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(CeladonPrimary)
-                    .clickable(onClick = onRestoreNow)
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("恢复以继续提问", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PureWhite)
+                Text(
+                    text = "该会话已归档（只读模式）",
+                    fontSize = 14.sp,
+                    color = InkSecondary
+                )
+                LiquidGlassPill(
+                    text = "恢复以继续提问",
+                    tier = LiquidGlassTier.TintedCeladon,
+                    hazeState = null,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    minHeight = 38.dp,
+                    onClick = onRestoreNow
+                )
             }
         }
     }
@@ -1957,20 +2028,22 @@ private fun ComposerBar(
     modifier: Modifier = Modifier
 ) {
     val spec = LocalAdaptiveScreenSpec.current
+    val chromeHaze = LocalChromeHazeState.current
     val totalPins = pinnedHotelCount + pinnedRestaurantCount
+
     Column(
         modifier = modifier
             .safeBottomDockPadding(includeIme = true)
-            .background(PureWhite.copy(alpha = 0.96f))
+            .padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        HorizontalDivider(color = GlassBorderSubtle)
+        // Floating Individual Liquid Glass Quick-Constraint Chips
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .safeHorizontalEdges(spec = spec)
-                .padding(vertical = 9.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .safeHorizontalEdges(spec = spec),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (totalPins > 0 && attachPinboard) {
@@ -1978,95 +2051,91 @@ private fun ComposerBar(
                     if (pinnedHotelCount > 0) add("$pinnedHotelCount 酒店")
                     if (pinnedRestaurantCount > 0) add("$pinnedRestaurantCount 门店")
                 }.joinToString(" + ")
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 36.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(CeladonSoft)
-                        .clickable(onClick = onOpenPinboard)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "● 已挂载 $pinSummary 算路",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = CeladonPrimary
-                    )
-                }
+                LiquidGlassPill(
+                    text = "已挂载 $pinSummary 算路",
+                    leadingDotColor = CeladonPrimary,
+                    tier = LiquidGlassTier.MintTint,
+                    hazeState = chromeHaze,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    minHeight = 32.dp,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    onClick = onOpenPinboard
+                )
             }
-            QuickAppendChip("本周五") { onAppendChip("本周五") }
-            QuickAppendChip("预算 ≤¥200") { onAppendChip("预算200以内") }
-            QuickAppendChip("华住/如家") { onAppendChip("华住会或如家连锁优先") }
-            QuickAppendChip("避开打烊") { onAppendChip("按营业时间排防跑空") }
+            QuickAppendChip("本周五", chromeHaze) { onAppendChip("本周五") }
+            QuickAppendChip("预算 ≤¥200", chromeHaze) { onAppendChip("预算200以内") }
+            QuickAppendChip("华住/如家", chromeHaze) { onAppendChip("华住会或如家连锁优先") }
+            QuickAppendChip("避开打烊", chromeHaze) { onAppendChip("按营业时间排防跑空") }
         }
 
-        Row(
+        // Main Floating iOS 26 Liquid Glass Capsule Input Bar (refracts scrolled cards live!)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .safeHorizontalEdges(spec = spec)
-                .padding(bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(bottom = 10.dp)
         ) {
-            Row(
+            LiquidGlassBox(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = spec.composerHeight)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(CeladonCanvas)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(999.dp))
-                    .padding(start = 18.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .heightIn(min = spec.composerHeight),
+                tier = LiquidGlassTier.ClearCapsule,
+                cornerRadius = 999.dp,
+                hazeState = chromeHaze
             ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    if (text.isEmpty()) {
-                        Text(
-                            text = "问想吃的品类、预算或出发时间…",
-                            fontSize = 15.sp,
-                            color = InkMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (text.isEmpty()) {
+                            Text(
+                                text = "问想吃的品类、预算或出发时间…",
+                                fontSize = 14.5.sp,
+                                color = InkSecondary.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = text,
+                            onValueChange = onTextChange,
+                            textStyle = TextStyle(
+                                fontSize = 15.sp,
+                                color = InkPrimary,
+                                lineHeight = 22.sp
+                            ),
+                            cursorBrush = SolidColor(CeladonPrimary),
+                            maxLines = 4,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { if (!isStreaming) onSend() }),
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    BasicTextField(
-                        value = text,
-                        onValueChange = onTextChange,
-                        textStyle = TextStyle(
-                            fontSize = 15.5.sp,
-                            color = InkPrimary,
-                            lineHeight = 22.sp
-                        ),
-                        cursorBrush = SolidColor(CeladonPrimary),
-                        maxLines = 4,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { if (!isStreaming) onSend() }),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
 
-                val canSend = text.isNotBlank() && !isStreaming
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                isStreaming -> AccentRed
-                                canSend -> CeladonPrimary
-                                else -> GlassMuted
-                            }
-                        )
-                        .clickable(enabled = isStreaming || canSend) {
-                            if (isStreaming) onStop() else onSend()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isStreaming) Icons.Outlined.Stop else Icons.AutoMirrored.Outlined.ArrowForward,
+                    val canSend = text.isNotBlank() && !isStreaming
+                    LiquidGlassOrb(
+                        icon = if (isStreaming) Icons.Outlined.Stop else Icons.AutoMirrored.Outlined.ArrowForward,
                         contentDescription = if (isStreaming) "停止" else "发送",
-                        tint = if (isStreaming || canSend) PureWhite else InkMuted,
-                        modifier = Modifier.size(20.dp)
+                        onClick = { if (isStreaming) onStop() else onSend() },
+                        size = 42.dp,
+                        iconSize = 20.dp,
+                        tier = when {
+                            isStreaming -> LiquidGlassTier.RoseTint
+                            canSend -> LiquidGlassTier.TintedCeladon
+                            else -> LiquidGlassTier.TintedCeladon
+                        },
+                        iconTint = when {
+                            isStreaming -> AccentRed
+                            canSend -> PureWhite
+                            else -> PureWhite.copy(alpha = 0.85f)
+                        },
+                        hazeState = null,
+                        enabled = isStreaming || canSend
                     )
                 }
             }
@@ -2075,23 +2144,22 @@ private fun ComposerBar(
 }
 
 @Composable
-private fun QuickAppendChip(label: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .heightIn(min = 36.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(GlassMuted)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = InkSecondary
-        )
-    }
+private fun QuickAppendChip(
+    label: String,
+    hazeState: dev.chrisbanes.haze.HazeState?,
+    onClick: () -> Unit
+) {
+    LiquidGlassPill(
+        text = label,
+        tier = LiquidGlassTier.ClearCapsule,
+        hazeState = hazeState,
+        textColor = InkPrimary,
+        fontSize = 12.5.sp,
+        fontWeight = FontWeight.Medium,
+        minHeight = 32.dp,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        onClick = onClick
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -2104,6 +2172,7 @@ private fun SessionHistoryDrawerContent(
     statusText: String,
     versionName: String,
     hasUpdateBadge: Boolean,
+    onCloseDrawer: (() -> Unit)?,
     onNewChat: () -> Unit,
     onSelectSession: (String) -> Unit,
     onArchiveSession: (String) -> Unit,
@@ -2118,48 +2187,57 @@ private fun SessionHistoryDrawerContent(
             .fillMaxHeight()
             .safeTopBarPadding()
             .safeBottomDockPadding()
-            .padding(start = maxOf(18.dp, spec.safeStartPadding), end = 18.dp, top = 16.dp, bottom = 16.dp)
+            .padding(start = maxOf(18.dp, spec.safeStartPadding), end = 18.dp, top = 14.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Screen 11 Header: 历史会话 + Close Orb
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("食途 · Where-In", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                Text("历史会话", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
                 Text(
                     text = statusText,
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     color = if (modelReady) CeladonPrimary else AccentAmber,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Row(
-                modifier = Modifier
-                    .heightIn(min = 40.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(CeladonPrimary)
-                    .clickable(onClick = onNewChat)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Outlined.Add, contentDescription = null, tint = PureWhite, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("新对话", fontSize = 13.5.sp, color = PureWhite, fontWeight = FontWeight.Bold)
+            if (onCloseDrawer != null) {
+                LiquidGlassOrb(
+                    icon = Icons.Outlined.Close,
+                    contentDescription = "关闭抽屉",
+                    onClick = onCloseDrawer,
+                    size = 38.dp,
+                    iconSize = 18.dp,
+                    tier = LiquidGlassTier.ClearCapsule,
+                    hazeState = null
+                )
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-        HorizontalDivider(color = GlassBorderSubtle)
-        Spacer(Modifier.height(12.dp))
+        // Full-width Celadon Liquid Glass `+ 开启新对话` CTA (matching Figma Screen 11!)
+        LiquidGlassPill(
+            text = "开启新对话",
+            leadingIcon = Icons.Outlined.Add,
+            tier = LiquidGlassTier.TintedCeladon,
+            hazeState = null,
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.Bold,
+            minHeight = 46.dp,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onNewChat
+        )
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("历史会话", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkMuted)
+            Text("进行中的调研会话 (${sessions.size})", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = InkMuted)
             Text("左滑可归档", fontSize = 12.sp, color = InkMuted)
         }
 
@@ -2172,7 +2250,7 @@ private fun SessionHistoryDrawerContent(
             }
         } else {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 items(sessions, key = { it.sessionId }) { session ->
@@ -2195,7 +2273,7 @@ private fun SessionHistoryDrawerContent(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(18.dp))
                                     .background(AccentAmber)
                                     .padding(horizontal = 16.dp),
                                 contentAlignment = Alignment.CenterEnd
@@ -2210,47 +2288,52 @@ private fun SessionHistoryDrawerContent(
                             }
                         }
                     ) {
-                        // Opaque foreground row so amber archive layer never bleeds through
-                        Row(
+                        // Opaque-backed Liquid Glass session card so swipe amber never bleeds through
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (isSelected) CeladonSoft else PureWhite)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(if (isSelected) Color(0xFFE6F6F4) else PureWhite)
                                 .border(
-                                    1.dp,
-                                    if (isSelected) CeladonSoftBorder else GlassBorderSubtle,
-                                    RoundedCornerShape(14.dp)
+                                    1.1.dp,
+                                    if (isSelected) CeladonPrimary.copy(alpha = 0.45f) else GlassBorder,
+                                    RoundedCornerShape(18.dp)
                                 )
                                 .clickable { onSelectSession(session.sessionId) }
-                                .padding(horizontal = 13.dp, vertical = 11.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(
-                                    text = session.title,
-                                    fontSize = 15.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) CeladonPrimary else InkPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${fmt.format(Date(session.updatedAt))} · ${session.messages.size} 条消息",
-                                    fontSize = 12.5.sp,
-                                    color = InkMuted
-                                )
-                            }
-                            IconButton(
-                                onClick = { onArchiveSession(session.sessionId) },
-                                modifier = Modifier.size(36.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Archive,
-                                    contentDescription = "归档会话",
-                                    tint = InkMuted,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        text = session.title,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = InkPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${fmt.format(Date(session.updatedAt))} · ${session.messages.size} 条消息",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (isSelected) CeladonPrimary else InkMuted
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onArchiveSession(session.sessionId) },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Archive,
+                                        contentDescription = "归档会话",
+                                        tint = InkMuted,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -2258,79 +2341,86 @@ private fun SessionHistoryDrawerContent(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
         HorizontalDivider(color = GlassBorderSubtle)
-        Spacer(Modifier.height(12.dp))
 
         // Direct Shortcut to Settings -> 归档 Vault Tab
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(CeladonCanvas)
-                .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
-                .clickable(onClick = onOpenArchiveVault)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        LiquidGlassBox(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            tier = LiquidGlassTier.ClearCapsule,
+            cornerRadius = 16.dp,
+            hazeState = null,
+            onClick = onOpenArchiveVault
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Outlined.Archive, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(18.dp))
-                Text("已归档会话箱", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (archivedCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(CeladonSoft)
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text("$archivedCount", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CeladonPrimary)
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Icon(Icons.Outlined.Archive, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(18.dp))
+                    Text("已归档会话箱", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
                 }
-                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (archivedCount > 0) {
+                        LiquidGlassPill(
+                            text = "$archivedCount",
+                            tier = LiquidGlassTier.MintTint,
+                            hazeState = null,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            minHeight = 24.dp,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            shadowElevation = 0.dp
+                        )
+                    }
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
+                }
             }
         }
 
-        Spacer(Modifier.height(9.dp))
-
         // Direct Shortcut to Settings -> 关于与更新 Tab
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(CeladonCanvas)
-                .border(1.dp, if (hasUpdateBadge) CeladonSoftBorder else GlassBorder, RoundedCornerShape(14.dp))
-                .clickable(onClick = onOpenAboutPage)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        LiquidGlassBox(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            tier = LiquidGlassTier.ClearCapsule,
+            cornerRadius = 16.dp,
+            hazeState = null,
+            customBorderColor = if (hasUpdateBadge) CeladonPrimary.copy(alpha = 0.5f) else null,
+            onClick = onOpenAboutPage
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Outlined.Info, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(18.dp))
-                Text("关于食途 · v$versionName", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (hasUpdateBadge) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(CeladonPrimary)
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text("新版本", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PureWhite)
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Icon(Icons.Outlined.Info, contentDescription = null, tint = CeladonPrimary, modifier = Modifier.size(18.dp))
+                    Text("关于食途 · v$versionName", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
                 }
-                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (hasUpdateBadge) {
+                        LiquidGlassPill(
+                            text = "新版本",
+                            tier = LiquidGlassTier.TintedCeladon,
+                            hazeState = null,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            minHeight = 24.dp,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            shadowElevation = 0.dp
+                        )
+                    }
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
+                }
             }
         }
     }

@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,7 +39,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -50,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -67,33 +65,41 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.foodagent.app.core.external.ExternalAppLauncher
+import dev.chrisbanes.haze.HazeState
 
 /**
- * Frosted Celadon Liquid Glass surface with subtle specular border & soft ambient shadow.
+ * Optical Celadon Liquid Glass Card powered by real-time GPU Haze backdrop blur,
+ * 120° directional specular rim, prismatic edge dispersion, and optional spring press feel.
  */
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(20.dp),
+    shape: Shape = RoundedCornerShape(22.dp),
+    cornerRadius: Dp = 22.dp,
+    tier: LiquidGlassTier = LiquidGlassTier.RegularControl,
+    hazeState: HazeState? = LocalAuroraHazeState.current,
     containerColor: Color = GlassSurface,
-    borderColor: Color = GlassBorder,
-    shadowElevation: Dp = 2.dp,
+    borderColor: Color? = null,
+    shadowElevation: Dp? = null,
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(
+    LiquidGlassBox(
         modifier = modifier,
-        shape = shape,
-        color = containerColor,
+        tier = tier,
+        cornerRadius = cornerRadius,
+        hazeState = hazeState,
+        customBorderColor = borderColor,
         shadowElevation = shadowElevation,
-        tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, borderColor)
+        onClick = onClick
     ) {
-        Column(content = content)
+        Column(modifier = Modifier.fillMaxWidth(), content = content)
     }
 }
 
 /**
- * Centered iOS 26 Liquid Glass confirmation dialog (for swaps, destructive actions, and guides).
+ * Centered iOS 26 Liquid Glass confirmation dialog with native API 31+ behind-window blur
+ * and elastic capsule buttons.
  */
 @Composable
 fun LiquidGlassConfirmDialog(
@@ -106,29 +112,23 @@ fun LiquidGlassConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val accentBg = if (isDestructive) AccentRedSoft else CeladonSoft
+    val accentBg = if (isDestructive) RoseSoft else MintSoft
     val accentFg = if (isDestructive) AccentRed else CeladonPrimary
-    val ctaBg = if (isDestructive) AccentRed else CeladonPrimary
 
     val spec = LocalAdaptiveScreenSpec.current
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        ApplyWindowBehindBlur(blurRadiusPx = 56, dimAmount = 0.36f)
+        LiquidGlassBox(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
                 .safeHorizontalEdges(spec = spec, extraHorizontal = 6.dp),
-            shape = RoundedCornerShape(26.dp),
-            color = PureWhite.copy(alpha = 0.97f),
-            shadowElevation = 18.dp,
-            border = BorderStroke(
-                1.dp,
-                Brush.verticalGradient(
-                    colors = listOf(PureWhite, GlassBorder)
-                )
-            )
+            tier = LiquidGlassTier.SheetFrost,
+            cornerRadius = 30.dp,
+            hazeState = null
         ) {
             Column(
                 modifier = Modifier
@@ -140,7 +140,7 @@ fun LiquidGlassConfirmDialog(
                 if (icon != null) {
                     Box(
                         modifier = Modifier
-                            .size(52.dp)
+                            .size(54.dp)
                             .clip(CircleShape)
                             .background(accentBg),
                         contentAlignment = Alignment.Center
@@ -149,7 +149,7 @@ fun LiquidGlassConfirmDialog(
                             imageVector = icon,
                             contentDescription = null,
                             tint = accentFg,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(25.dp)
                         )
                     }
                 }
@@ -165,7 +165,7 @@ fun LiquidGlassConfirmDialog(
 
                 Text(
                     text = message,
-                    fontSize = 15.sp,
+                    fontSize = 14.5.sp,
                     color = InkSecondary,
                     lineHeight = 22.sp,
                     textAlign = TextAlign.Center
@@ -177,42 +177,45 @@ fun LiquidGlassConfirmDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 46.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(GlassMuted)
-                            .border(1.dp, GlassBorderSubtle, RoundedCornerShape(14.dp))
-                            .clickable(onClick = onDismiss)
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = cancelText,
+                    LiquidGlassPill(
+                        text = cancelText,
+                        tier = LiquidGlassTier.ClearCapsule,
+                        hazeState = null,
+                        textColor = InkSecondary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        minHeight = 46.dp,
+                        modifier = Modifier.weight(1f),
+                        onClick = onDismiss
+                    )
+                    if (isDestructive) {
+                        LiquidGlassPill(
+                            text = confirmText,
+                            tier = LiquidGlassTier.RoseTint,
+                            hazeState = null,
+                            textColor = AccentRed,
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = InkSecondary
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 46.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(ctaBg)
-                            .clickable {
+                            fontWeight = FontWeight.Bold,
+                            minHeight = 46.dp,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
                                 onDismiss()
                                 onConfirm()
                             }
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
+                        )
+                    } else {
+                        LiquidGlassPill(
                             text = confirmText,
+                            tier = LiquidGlassTier.TintedCeladon,
+                            hazeState = null,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PureWhite
+                            minHeight = 46.dp,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                onDismiss()
+                                onConfirm()
+                            }
                         )
                     }
                 }
@@ -234,7 +237,8 @@ data class GlassSheetAction(
 )
 
 /**
- * Bottom iOS 26 Liquid Glass Action Sheet (navigation mode, multi-number dialer, external app jump).
+ * Bottom iOS 26 Liquid Glass Action Sheet (`36.dp` top corners, `SheetFrost` optical glass,
+ * OS-level behind-window blur on Android 12+).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -249,19 +253,12 @@ fun LiquidGlassActionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = PureWhite.copy(alpha = 0.98f),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 6.dp)
-                    .width(42.dp)
-                    .height(4.5.dp)
-                    .clip(CircleShape)
-                    .background(GlassBorder)
-            )
-        }
+        containerColor = Color(0xF0F7FBFA),
+        scrimColor = Color(0x52081719),
+        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+        dragHandle = { LiquidGlassSheetDragHandle() }
     ) {
+        ApplyWindowBehindBlur(blurRadiusPx = 54, dimAmount = 0.34f)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -276,7 +273,7 @@ fun LiquidGlassActionSheet(
             ) {
                 Text(
                     text = title,
-                    fontSize = 18.5.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                     color = InkPrimary,
                     maxLines = 1,
@@ -294,18 +291,17 @@ fun LiquidGlassActionSheet(
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(CeladonCanvas)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 22.dp,
+                tier = LiquidGlassTier.RegularControl,
+                hazeState = null
             ) {
                 actions.forEachIndexed { idx, action ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 56.dp)
+                            .heightIn(min = 58.dp)
                             .clickable {
                                 onDismiss()
                                 action.onClick()
@@ -316,10 +312,10 @@ fun LiquidGlassActionSheet(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(
-                                    if (action.isDestructive) AccentRedSoft else action.tint.copy(alpha = 0.12f)
+                                    if (action.isDestructive) RoseSoft else action.tint.copy(alpha = 0.14f)
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -327,7 +323,7 @@ fun LiquidGlassActionSheet(
                                 imageVector = action.icon,
                                 contentDescription = null,
                                 tint = if (action.isDestructive) AccentRed else action.tint,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                         Column(
@@ -357,23 +353,17 @@ fun LiquidGlassActionSheet(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(GlassMuted)
-                    .clickable(onClick = onDismiss)
-                    .padding(vertical = 13.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "取消",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = InkSecondary
-                )
-            }
+            LiquidGlassPill(
+                text = "取消",
+                tier = LiquidGlassTier.ClearCapsule,
+                hazeState = null,
+                textColor = InkSecondary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                minHeight = 48.dp,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onDismiss
+            )
 
             Spacer(Modifier.height(8.dp))
         }
@@ -572,7 +562,9 @@ fun ExternalJumpActionSheet(
 }
 
 /**
- * Full-text sanitized diagnostic log viewer dialog with 1-tap copy.
+ * Screen 12 · 脱敏调试与诊断日志 (`DiagnosticLogViewerDialog`)
+ * 1:1 Figma iOS 26 Liquid Glass `SheetFrost` modal with circular glass Close orb,
+ * 6 dark/clear glass filter pills, frosted monospace log viewport, and dual capsule CTAs.
  */
 @Composable
 fun DiagnosticLogViewerDialog(
@@ -600,16 +592,16 @@ fun DiagnosticLogViewerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        ApplyWindowBehindBlur(blurRadiusPx = 56, dimAmount = 0.38f)
+        LiquidGlassBox(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 600.dp)
                 .safeHorizontalEdges(spec = spec)
                 .padding(vertical = 20.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = PureWhite.copy(alpha = 0.98f),
-            shadowElevation = 18.dp,
-            border = BorderStroke(1.dp, GlassBorder)
+            tier = LiquidGlassTier.SheetFrost,
+            cornerRadius = 30.dp,
+            hazeState = null
         ) {
             Column(
                 modifier = Modifier
@@ -625,31 +617,25 @@ fun DiagnosticLogViewerDialog(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "脱敏调试与诊断日志",
-                            fontSize = 18.5.sp,
+                            fontSize = 19.sp,
                             fontWeight = FontWeight.Bold,
                             color = InkPrimary
                         )
                         Text(
                             text = "所有 API Key、Cookie 与令牌均已自动脱敏",
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             color = InkMuted
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(GlassMuted)
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = "关闭",
-                            tint = InkSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    LiquidGlassOrb(
+                        icon = Icons.Outlined.Close,
+                        contentDescription = "关闭",
+                        onClick = onDismiss,
+                        size = 38.dp,
+                        iconSize = 18.dp,
+                        tier = LiquidGlassTier.ClearCapsule,
+                        hazeState = null
+                    )
                 }
 
                 if (onLoadFilteredLog != null) {
@@ -657,29 +643,23 @@ fun DiagnosticLogViewerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         filterChips.forEach { (key, label) ->
                             val selected = activeFilter == key
-                            Box(
-                                modifier = Modifier
-                                    .heightIn(min = 36.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(if (selected) CeladonDeepInk else GlassMuted)
-                                    .clickable {
-                                        activeFilter = key
-                                        displayedText = onLoadFilteredLog(key)
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) PureWhite else InkSecondary
-                                )
-                            }
+                            LiquidGlassPill(
+                                text = label,
+                                tier = if (selected) LiquidGlassTier.DarkOverlay else LiquidGlassTier.ClearCapsule,
+                                hazeState = null,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                minHeight = 34.dp,
+                                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 6.dp),
+                                onClick = {
+                                    activeFilter = key
+                                    displayedText = onLoadFilteredLog(key)
+                                }
+                            )
                         }
                     }
                 }
@@ -687,10 +667,10 @@ fun DiagnosticLogViewerDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 200.dp, max = 420.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(CeladonCanvas)
-                        .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
+                        .heightIn(min = 210.dp, max = 420.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xEBF2F8F7))
+                        .border(1.dp, CeladonPrimary.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
                         .verticalScroll(rememberScrollState())
                         .padding(14.dp)
                 ) {
@@ -698,8 +678,8 @@ fun DiagnosticLogViewerDialog(
                         text = displayedText.ifBlank { "暂无可展示的诊断或调试日志。" },
                         fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace,
-                        color = InkSecondary,
-                        lineHeight = 18.sp
+                        color = Color(0xFF1D3739),
+                        lineHeight = 19.sp
                     )
                 }
 
@@ -707,66 +687,47 @@ fun DiagnosticLogViewerDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 46.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(GlassMuted)
-                            .clickable {
-                                clipboard.setText(AnnotatedString(displayedText))
-                                Toast.makeText(context, "已复制当前脱敏日志", Toast.LENGTH_SHORT).show()
-                            }
-                            .padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = null,
-                            tint = InkPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("复制当前", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
-                    }
+                    LiquidGlassPill(
+                        text = "复制当前",
+                        leadingIcon = Icons.Outlined.ContentCopy,
+                        tier = LiquidGlassTier.ClearCapsule,
+                        hazeState = null,
+                        textColor = InkPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        minHeight = 46.dp,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            clipboard.setText(AnnotatedString(displayedText))
+                            Toast.makeText(context, "已复制当前脱敏日志", Toast.LENGTH_SHORT).show()
+                        }
+                    )
                     if (onShareFullBundle != null) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1.35f)
-                                .heightIn(min = 46.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(CeladonPrimary)
-                                .clickable {
-                                    onShareFullBundle()
-                                    onDismiss()
-                                }
-                                .padding(vertical = 12.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Share,
-                                contentDescription = null,
-                                tint = PureWhite,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("导出分享全量包", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
-                        }
+                        LiquidGlassPill(
+                            text = "导出分享全量包",
+                            leadingIcon = Icons.Outlined.Share,
+                            tier = LiquidGlassTier.TintedCeladon,
+                            hazeState = null,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            minHeight = 46.dp,
+                            modifier = Modifier.weight(1.35f),
+                            onClick = {
+                                onShareFullBundle()
+                                onDismiss()
+                            }
+                        )
                     } else {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 46.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(CeladonPrimary)
-                                .clickable(onClick = onDismiss)
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("完成", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = PureWhite)
-                        }
+                        LiquidGlassPill(
+                            text = "完成",
+                            tier = LiquidGlassTier.TintedCeladon,
+                            hazeState = null,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            minHeight = 46.dp,
+                            modifier = Modifier.weight(1f),
+                            onClick = onDismiss
+                        )
                     }
                 }
             }
@@ -775,7 +736,8 @@ fun DiagnosticLogViewerDialog(
 }
 
 /**
- * Floating dark-glass Undo snackbar (opaque 94% deep celadon-ink, crisp border, never transparent).
+ * Floating dark-glass Undo snackbar with real GPU backdrop blur (`LocalChromeHazeState`)
+ * and Celadon capsule undo action.
  */
 @Composable
 fun LiquidGlassUndoBar(
@@ -786,27 +748,27 @@ fun LiquidGlassUndoBar(
     modifier: Modifier = Modifier
 ) {
     val spec = LocalAdaptiveScreenSpec.current
-    Surface(
+    LiquidGlassBox(
         modifier = modifier
             .fillMaxWidth()
             .safeHorizontalEdges(spec = spec),
-        shape = RoundedCornerShape(18.dp),
-        color = DarkGlassSurface,
-        shadowElevation = 10.dp,
-        border = BorderStroke(1.dp, CeladonPrimary.copy(alpha = 0.35f))
+        tier = LiquidGlassTier.DarkOverlay,
+        cornerRadius = 22.dp,
+        hazeState = LocalChromeHazeState.current,
+        customBorderColor = CeladonPrimary.copy(alpha = 0.45f),
+        onClick = onDismiss
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
-                .clickable(onClick = onDismiss)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = message,
-                fontSize = 14.5.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 color = PureWhite,
                 lineHeight = 20.sp,
@@ -816,22 +778,16 @@ fun LiquidGlassUndoBar(
             )
             if (!actionLabel.isNullOrBlank()) {
                 Spacer(Modifier.width(12.dp))
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 36.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(CeladonPrimary)
-                        .clickable(onClick = onAction)
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = actionLabel,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PureWhite
-                    )
-                }
+                LiquidGlassPill(
+                    text = actionLabel,
+                    tier = LiquidGlassTier.TintedCeladon,
+                    hazeState = null,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    minHeight = 34.dp,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    onClick = onAction
+                )
             }
         }
     }

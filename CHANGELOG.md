@@ -9,6 +9,18 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-05
+
+### Added
+- **原生 iOS 26 级「青瓷液态玻璃（Celadon Liquid Glass）」光学渲染与交互引擎**：集成 `dev.chrisbanes.haze:haze:1.5.1`，新增 `LiquidGlassEngine.kt`，构建双层无递归 GPU 实时背景模糊管线（`LocalAuroraHazeState` + `LocalChromeHazeState`）、8 档光学材质（`ClearCapsule` / `RegularControl` / `TintedCeladon` / `SheetFrost` / `DarkOverlay` / `MintTint` / `AmberTint` / `RoseTint`）、120° 左上角高光与青瓷色散折射描边、冷/暖双态动态极光画布（`LiquidGlassAuroraBackdrop`）、弹性按压缩放触控反馈（`0.965f` + 触觉反馈）、支持 `HorizontalPager` 1:1 跟手滑动的液态玻璃透镜分段栏（`LiquidGlassSlidingSegmentBar`）以及 Android 12+ 弹窗/底栏系统级 `FLAG_BLUR_BEHIND` 实时高斯背景模糊。
+
+### Changed
+- **全站 13 个界面 100% 高保真液态玻璃重构（零功能减损，完整保留异形/曲面屏适配）**：
+  - **对话工作台与悬浮玻璃导航壳层（`ChatScreen.kt`）**：升级为无硬边界悬浮顶栏/底栏与上下渐进模糊边缘（`LiquidGlassProgressiveEdgeScrim`），动态测算安全留白使滚动内容可顺滑滚入玻璃栏下方并实时折射模糊；历史会话抽屉（`ModalDrawerSheet`）接入跨层 26dp 实时 GPU 模糊背景。
+  - **探店卡片、口碑与门店详情弹窗（`RestaurantSection.kt`）**：升级门店卡片、双面争议/原帖 2 段滑动玻璃胶囊及 `36.dp` `SheetFrost` 详情底部弹窗（暗玻璃评分与关闭球、4 格彩透生态直达瓷砖、情绪分布条、红黑榜语义玻璃卡）。
+  - **酒店推荐与行程规划（`SpatialItineraryCard.kt`）**：升级携程酒店玻璃卡片、行程 3 段暗透镜滑动玻璃栏与薄荷/玫瑰/琥珀语义玻璃时间轴节点（防打烊预警/排队提醒/顺畅）。
+  - **预选排程车、7 页端侧设置、全屏双模地图与验证弹窗（`PinboardAndSettingsSheets.kt`、`MapSurfaceSlot.kt`、`PlatformQrLoginModal.kt`、`PlatformChallengeSheet.kt`、`LiquidGlassComponents.kt`）**：全量升级为统一光学层级玻璃容器、胶囊操作栏、地图悬浮双模/图例/品类/缩放玻璃控件及 3 步扫码认证与脱敏日志玻璃弹窗。
+
 ## [1.4.0] - 2026-12-05
 
 ### Added
@@ -71,7 +83,8 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - **内置 13 个端侧 MCP 工具（`core/tools/` + `core/edge/`）**：高德 5 项地理路网 + `LocalTimeEngine` 防打烊引擎、携程酒店搜索与详情、小红书与大众点评一等公民只读提取及 SQLite 本地历史检索（禁用 FTS5）。
 - **加密存储与单元测试**：`SecretKeyStore`（`EncryptedSharedPreferences` 精确同源隔离 + 全局脱敏）、`LocalAgentDatabase`（TTL + 1000 条 LRU）及 10 套 JVM 单元测试。
 
-[Unreleased]: https://github.com/MARYCOMPLEX/where-in/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/MARYCOMPLEX/where-in/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/MARYCOMPLEX/where-in/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.2...v1.4.0
 [1.3.2]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.0...v1.3.1

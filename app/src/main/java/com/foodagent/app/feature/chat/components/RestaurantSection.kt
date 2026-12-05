@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -73,6 +75,9 @@ import com.foodagent.app.ui.theme.AccentOrangeBright
 import com.foodagent.app.ui.theme.AccentOrangeSoft
 import com.foodagent.app.ui.theme.AccentRed
 import com.foodagent.app.ui.theme.AccentRedSoft
+import com.foodagent.app.ui.theme.AmberInk
+import com.foodagent.app.ui.theme.AmberSoftGlass
+import com.foodagent.app.ui.theme.ApplyWindowBehindBlur
 import com.foodagent.app.ui.theme.CeladonCanvas
 import com.foodagent.app.ui.theme.CeladonDeepInk
 import com.foodagent.app.ui.theme.CeladonPrimary
@@ -86,9 +91,19 @@ import com.foodagent.app.ui.theme.GlassSurface
 import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
+import com.foodagent.app.ui.theme.LiquidGlassBox
+import com.foodagent.app.ui.theme.LiquidGlassCard
+import com.foodagent.app.ui.theme.LiquidGlassOrb
+import com.foodagent.app.ui.theme.LiquidGlassPill
+import com.foodagent.app.ui.theme.LiquidGlassSheetDragHandle
+import com.foodagent.app.ui.theme.LiquidGlassSlidingSegmentBar
+import com.foodagent.app.ui.theme.LiquidGlassTier
 import com.foodagent.app.ui.theme.LocalAdaptiveScreenSpec
+import com.foodagent.app.ui.theme.MintSoft
 import com.foodagent.app.ui.theme.NavigationTarget
 import com.foodagent.app.ui.theme.PureWhite
+import com.foodagent.app.ui.theme.RosePrimary
+import com.foodagent.app.ui.theme.RoseSoft
 import com.foodagent.app.ui.theme.fallbackShopDrawableRes
 import com.foodagent.app.ui.theme.safeBottomDockPadding
 import com.foodagent.app.ui.theme.safeHorizontalEdges
@@ -147,38 +162,26 @@ fun RestaurantCardsSection(
             )
         }
 
-        // Dynamic Category Sub-Filter Chips when > 1 category exists
+        // Dynamic Category Sub-Filter Liquid Glass Capsules
         if (categories.size >= 2) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 (listOf("全部") + categories).forEach { cat ->
                     val active = selectedCategory == cat
                     val count = if (cat == "全部") restaurants.size else restaurants.count { it.category.trim() == cat }
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 38.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) CeladonDeepInk else GlassSurface)
-                            .border(
-                                1.dp,
-                                if (active) CeladonDeepInk else GlassBorder,
-                                RoundedCornerShape(999.dp)
-                            )
-                            .clickable { selectedCategory = cat }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "$cat $count",
-                            fontSize = 13.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) PureWhite else InkSecondary
-                        )
-                    }
+                    LiquidGlassPill(
+                        text = "$cat $count",
+                        tier = if (active) LiquidGlassTier.DarkOverlay else LiquidGlassTier.ClearCapsule,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        minHeight = 34.dp,
+                        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 6.dp),
+                        onClick = { selectedCategory = cat }
+                    )
                 }
             }
         }
@@ -235,25 +238,22 @@ private fun RestaurantItemCard(
 ) {
     val fallbackRes = fallbackShopDrawableRes(card.name, card.rank)
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = GlassSurface,
-        shadowElevation = 2.dp,
-        tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, if (isPinned) CeladonSoftBorder else GlassBorder)
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 22.dp,
+        tier = LiquidGlassTier.RegularControl,
+        borderColor = if (isPinned) CeladonPrimary.copy(alpha = 0.45f) else null,
+        onClick = onClick
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(13.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top
             ) {
                 AsyncImage(
@@ -263,8 +263,8 @@ private fun RestaurantItemCard(
                     contentDescription = card.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .size(74.dp)
+                        .clip(RoundedCornerShape(16.dp))
                         .background(GlassMuted)
                 )
 
@@ -276,22 +276,19 @@ private fun RestaurantItemCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(CeladonSoft)
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "#${card.rank}",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CeladonPrimary
-                            )
-                        }
+                        LiquidGlassPill(
+                            text = "#${card.rank}",
+                            tier = LiquidGlassTier.MintTint,
+                            hazeState = null,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            minHeight = 22.dp,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            shadowElevation = 0.dp
+                        )
                         Text(
                             text = card.name,
-                            fontSize = 16.5.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = InkPrimary,
                             maxLines = 1,
@@ -307,7 +304,7 @@ private fun RestaurantItemCard(
                         if (card.rating != null) {
                             Text(
                                 text = "★ ${String.format(Locale.US, "%.1f", card.rating)}",
-                                fontSize = 13.5.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = AccentOrange
                             )
@@ -335,7 +332,8 @@ private fun RestaurantItemCard(
                     if (card.openingHours.isNotBlank()) {
                         Text(
                             text = "营业 ${card.openingHours}",
-                            fontSize = 12.5.sp,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
                             color = CeladonPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -343,17 +341,17 @@ private fun RestaurantItemCard(
                     } else if (card.oneLiner.isNotBlank()) {
                         Text(
                             text = card.oneLiner,
-                            fontSize = 13.5.sp,
+                            fontSize = 13.sp,
                             color = InkSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            lineHeight = 19.5.sp
+                            lineHeight = 19.sp
                         )
                     }
                 }
             }
 
-            // Bottom Row: Signature Dishes Pills + Tactile Celadon Pin Button
+            // Bottom Row: Signature Dishes Pills + Elastic Liquid Glass Pin Pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -372,52 +370,30 @@ private fun RestaurantItemCard(
                     } else emptyList()
 
                     chips.forEach { dish ->
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(AccentOrangeSoft)
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = dish,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = AccentOrange,
-                                maxLines = 1
-                            )
-                        }
+                        LiquidGlassPill(
+                            text = dish,
+                            tier = LiquidGlassTier.AmberTint,
+                            hazeState = null,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            minHeight = 25.dp,
+                            contentPadding = PaddingValues(horizontal = 9.dp, vertical = 3.dp),
+                            shadowElevation = 0.dp
+                        )
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (isPinned) CeladonPrimary else GlassMuted)
-                        .then(
-                            if (!isPinned) Modifier.border(1.dp, GlassBorderSubtle, RoundedCornerShape(999.dp))
-                            else Modifier
-                        )
-                        .clickable(onClick = onTogglePin)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isPinned) Icons.Outlined.Check else Icons.Outlined.Add,
-                            contentDescription = null,
-                            tint = if (isPinned) PureWhite else InkPrimary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = if (isPinned) "已预选" else "预选",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isPinned) PureWhite else InkPrimary
-                        )
-                    }
-                }
+                LiquidGlassPill(
+                    text = if (isPinned) "已预选" else "预选",
+                    leadingIcon = if (isPinned) Icons.Outlined.Check else Icons.Outlined.Add,
+                    tier = if (isPinned) LiquidGlassTier.TintedCeladon else LiquidGlassTier.ClearCapsule,
+                    hazeState = null,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    minHeight = 32.dp,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                    onClick = onTogglePin
+                )
             }
 
             val warningText = card.cons.firstOrNull().orEmpty().ifBlank { card.locationNote }
@@ -425,23 +401,23 @@ private fun RestaurantItemCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(AccentAmberSoft)
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(AmberSoftGlass.copy(alpha = 0.82f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.WarningAmber,
                         contentDescription = null,
-                        tint = AccentAmber,
+                        tint = AmberInk,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = warningText,
-                        fontSize = 12.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        color = AccentAmber,
+                        color = AmberInk,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -477,40 +453,26 @@ fun EvidenceAndControversySection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(GlassMuted)
-                .border(1.dp, GlassBorderSubtle, RoundedCornerShape(14.dp))
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            SubSegmentPill(
-                label = "双面争议 (${controversies.size})",
-                active = subTab == 0,
-                modifier = Modifier.weight(1f),
-                onClick = { subTab = 0 }
-            )
-            SubSegmentPill(
-                label = "小红书/点评原帖 (${evidence.size})",
-                active = subTab == 1,
-                modifier = Modifier.weight(1f),
-                onClick = { subTab = 1 }
-            )
-        }
+        // Screen 06 Sliding Liquid Glass 2-Segment Switcher
+        LiquidGlassSlidingSegmentBar(
+            labels = listOf("双面争议 (${controversies.size})", "小红书/点评原帖 (${evidence.size})"),
+            selectedIndex = subTab,
+            onSelect = { subTab = it },
+            activeTier = LiquidGlassTier.SheetFrost,
+            trackTier = LiquidGlassTier.ClearCapsule,
+            height = 42.dp,
+            fontSize = 13.sp
+        )
 
         if (subTab == 0) {
             if (controversies.isEmpty()) {
                 EmptySubBlockPlaceholder("暂无明显正反争议", "可切换「小红书/点评原帖」查看完整食客实测摘录。")
             } else {
                 controversies.forEach { item ->
-                    Surface(
+                    LiquidGlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = GlassSurface,
-                        shadowElevation = 1.5.dp,
-                        border = BorderStroke(1.dp, GlassBorder)
+                        cornerRadius = 20.dp,
+                        tier = LiquidGlassTier.RegularControl
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -534,7 +496,7 @@ fun EvidenceAndControversySection(
                                     "partially_resolved" -> "两面权衡"
                                     else -> "口碑分歧"
                                 }
-                                DetailPill(statusText, AccentAmberSoft, AccentAmber)
+                                DetailPill(statusText, AmberSoftGlass, AmberInk)
                             }
                             if (item.summary.isNotBlank()) {
                                 Text(item.summary, fontSize = 13.5.sp, color = InkSecondary, lineHeight = 19.5.sp)
@@ -544,16 +506,16 @@ fun EvidenceAndControversySection(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isPositive) CeladonSoft.copy(alpha = 0.7f) else AccentAmberSoft)
-                                        .padding(horizontal = 11.dp, vertical = 8.dp),
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (isPositive) MintSoft.copy(alpha = 0.65f) else AmberSoftGlass.copy(alpha = 0.78f))
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
                                         text = side.label,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isPositive) CeladonPrimary else AccentAmber
+                                        color = if (isPositive) CeladonPrimary else AmberInk
                                     )
                                     Text(
                                         text = side.summary,
@@ -575,16 +537,14 @@ fun EvidenceAndControversySection(
                     val isXhs = ev.source.lowercase().contains("xhs") || ev.source.contains("小红书")
                     val srcLabel = if (isXhs) "小红书原帖" else if (ev.source.lowercase().contains("dianping")) "大众点评" else ev.source
                     val isNeg = ev.stance.lowercase() in setOf("negative", "con", "warn", "warning")
-                    Surface(
+                    LiquidGlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = GlassSurface,
-                        shadowElevation = 1.dp,
-                        border = BorderStroke(1.dp, GlassBorder)
+                        cornerRadius = 20.dp,
+                        tier = LiquidGlassTier.RegularControl
                     ) {
                         Column(
-                            modifier = Modifier.padding(13.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -592,35 +552,36 @@ fun EvidenceAndControversySection(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     DetailPill(
                                         text = srcLabel,
-                                        bg = if (isXhs) AccentRedSoft else AccentOrangeSoft,
-                                        fg = if (isXhs) AccentRed else AccentOrange
+                                        bg = if (isXhs) RoseSoft else AmberSoftGlass,
+                                        fg = if (isXhs) RosePrimary else AmberInk
                                     )
                                     Text(
                                         text = ev.title,
                                         fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Bold,
                                         color = InkPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                Spacer(Modifier.width(6.dp))
                                 DetailPill(
                                     text = if (isNeg) "避坑提醒" else "推荐依据",
-                                    bg = if (isNeg) AccentAmberSoft else CeladonSoft,
-                                    fg = if (isNeg) AccentAmber else CeladonPrimary
+                                    bg = if (isNeg) AmberSoftGlass else MintSoft,
+                                    fg = if (isNeg) AmberInk else CeladonPrimary
                                 )
                             }
                             Text(
                                 text = "「${ev.excerpt}」",
                                 fontSize = 13.5.sp,
                                 color = InkSecondary,
-                                lineHeight = 21.sp
+                                lineHeight = 20.5.sp
                             )
                         }
                     }
@@ -663,19 +624,12 @@ fun ShopDetailBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = PureWhite.copy(alpha = 0.98f),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 6.dp)
-                    .width(42.dp)
-                    .height(4.5.dp)
-                    .clip(CircleShape)
-                    .background(GlassBorder)
-            )
-        }
+        containerColor = Color(0xF0F7FBFA),
+        scrimColor = Color(0x54081719),
+        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+        dragHandle = { LiquidGlassSheetDragHandle() }
     ) {
+        ApplyWindowBehindBlur(blurRadiusPx = 56, dimAmount = 0.36f)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -685,12 +639,12 @@ fun ShopDetailBottomSheet(
                 .padding(vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Hero Rounded Photo + Floating Rating Pill
+            // Hero Rounded Photo + Dark-Glass Floating Rating Pill + Floating Close Orb (Screen 07!)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(158.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .height(172.dp)
+                    .clip(RoundedCornerShape(24.dp))
                     .background(GlassMuted)
             ) {
                 AsyncImage(
@@ -701,31 +655,47 @@ fun ShopDetailBottomSheet(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                Row(
+                LiquidGlassBox(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(12.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(CeladonDeepInk.copy(alpha = 0.86f))
-                        .padding(horizontal = 11.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        .padding(12.dp),
+                    tier = LiquidGlassTier.DarkOverlay,
+                    cornerRadius = 999.dp,
+                    hazeState = null
                 ) {
-                    if (shop.rating != null) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (shop.rating != null) {
+                            Text(
+                                text = "★ ${String.format(Locale.US, "%.1f", shop.rating)}",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = AccentOrangeBright
+                            )
+                        }
                         Text(
-                            text = "★ ${String.format(Locale.US, "%.1f", shop.rating)}",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AccentOrangeBright
+                            text = "· 多源核验 #${shop.rank}",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = PureWhite
                         )
                     }
-                    Text(
-                        text = "· 多源核验 #${shop.rank}",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = PureWhite
-                    )
                 }
+                LiquidGlassOrb(
+                    icon = Icons.Outlined.Close,
+                    contentDescription = "关闭",
+                    onClick = onDismiss,
+                    size = 38.dp,
+                    iconSize = 18.dp,
+                    tier = LiquidGlassTier.DarkOverlay,
+                    hazeState = null,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp)
+                )
             }
 
             // Title + Pinned CTA
@@ -750,7 +720,7 @@ fun ShopDetailBottomSheet(
                     if (subMeta.isNotEmpty()) {
                         Text(
                             text = subMeta,
-                            fontSize = 13.5.sp,
+                            fontSize = 13.sp,
                             color = InkSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -758,23 +728,18 @@ fun ShopDetailBottomSheet(
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (isPinned) CeladonPrimary else CeladonSoft)
-                        .clickable(onClick = onTogglePin)
-                        .padding(horizontal = 13.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        text = if (isPinned) "✓ 已在预选车" else "+ 加入预选车",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isPinned) PureWhite else CeladonPrimary
-                    )
-                }
+                LiquidGlassPill(
+                    text = if (isPinned) "✓ 已在预选车" else "+ 加入预选车",
+                    tier = if (isPinned) LiquidGlassTier.TintedCeladon else LiquidGlassTier.MintTint,
+                    hazeState = null,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    minHeight = 36.dp,
+                    onClick = onTogglePin
+                )
             }
 
-            // Opening Hours + Phone (if present) + Dishes Row
+            // Opening Hours + Dishes Pills
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -783,46 +748,34 @@ fun ShopDetailBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val hoursLabel = if (shop.openingHours.isNotBlank()) "● 营业 ${shop.openingHours}" else "● 建议核对当日营业时间"
-                DetailPill(hoursLabel, CeladonSoft, CeladonPrimary)
-                if (shop.tel.isNotBlank()) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(GlassMuted)
-                            .border(1.dp, GlassBorder, RoundedCornerShape(999.dp))
-                            .clickable { onRequestDial(shop.name, shop.tel) }
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Call,
-                            contentDescription = "联系门店",
-                            tint = CeladonPrimary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "联系门店",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = InkPrimary
-                        )
-                    }
-                }
+                DetailPill(hoursLabel, MintSoft, CeladonPrimary)
                 shop.dishes.take(3).forEach { dish ->
-                    DetailPill("${dish}必点", AccentOrangeSoft, AccentOrange)
+                    DetailPill("${dish}必点", AmberSoftGlass, AmberInk)
                 }
             }
 
-            // 3-Column Ecosystem Action Bar (all routed via Liquid Glass Action Sheets)
+            // 4-Column (or 3-Column) Tinted Liquid Glass Ecosystem Tile Row (Figma Screen 07!)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (shop.tel.isNotBlank()) {
+                    EcosystemActionButton(
+                        label = "联系门店",
+                        subLabel = "拨打核对",
+                        icon = Icons.Outlined.Call,
+                        tier = LiquidGlassTier.ClearCapsule,
+                        tint = InkPrimary,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onRequestDial(shop.name, shop.tel) }
+                    )
+                }
                 EcosystemActionButton(
                     label = "大众点评",
+                    subLabel = "排队团购",
                     icon = Icons.Outlined.StarOutline,
-                    tint = AccentOrange,
+                    tier = LiquidGlassTier.AmberTint,
+                    tint = AmberInk,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         onRequestExternalJump(
@@ -837,9 +790,11 @@ fun ShopDetailBottomSheet(
                     }
                 )
                 EcosystemActionButton(
-                    label = "小红书原帖",
+                    label = "小红书",
+                    subLabel = "实拍笔记",
                     icon = Icons.AutoMirrored.Outlined.MenuBook,
-                    tint = AccentRed,
+                    tier = LiquidGlassTier.RoseTint,
+                    tint = RosePrimary,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         onRequestExternalJump(
@@ -855,7 +810,9 @@ fun ShopDetailBottomSheet(
                 )
                 EcosystemActionButton(
                     label = "高德导航",
+                    subLabel = "一键算路",
                     icon = Icons.Outlined.Navigation,
+                    tier = LiquidGlassTier.MintTint,
                     tint = CeladonPrimary,
                     modifier = Modifier.weight(1f),
                     onClick = {
@@ -871,124 +828,125 @@ fun ShopDetailBottomSheet(
                 )
             }
 
-            // Red Reputation Card
-            val displayPros = if (shop.pros.isNotEmpty()) shop.pros else listOfNotNull(shop.oneLiner.takeIf { it.isNotBlank() })
-            if (displayPros.isNotEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(CeladonSoft.copy(alpha = 0.72f))
-                        .padding(13.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = "口碑红榜 · 真实食客高频认可",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CeladonPrimary
-                    )
-                    displayPros.take(4).forEach { pro ->
-                        Text("• $pro", fontSize = 14.sp, color = InkPrimary, lineHeight = 21.sp)
-                    }
-                }
-            }
-
-            // Black / Caveat Reputation Card
-            if (shop.cons.isNotEmpty() || shop.locationNote.isNotBlank()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(AccentAmberSoft)
-                        .padding(13.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = "审慎避坑 · 去之前需留意",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = AccentAmber
-                    )
-                    shop.cons.take(4).forEach { con ->
-                        Text("• $con", fontSize = 14.sp, color = InkPrimary, lineHeight = 21.sp)
-                    }
-                    if (shop.locationNote.isNotBlank()) {
-                        Text("• ${shop.locationNote}", fontSize = 14.sp, color = InkPrimary, lineHeight = 21.sp)
-                    }
-                }
-            }
-
-            // Cross-Source Sentiment Split Bar
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(CeladonCanvas)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            // Cross-Source Sentiment Split Glass Card
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 20.dp,
+                tier = LiquidGlassTier.RegularControl,
+                hazeState = null
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("跨源评论情绪分布", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
-                    Text("$positivePct% 推荐 · $caveatPct% 提醒", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CeladonPrimary)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(7.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(positivePct.toFloat())
-                            .height(7.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(CeladonPrimary)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(caveatPct.toFloat())
-                            .height(7.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(AccentAmberBar)
-                    )
-                }
-                if (shopControversies.isNotEmpty()) {
-                    shopControversies.take(2).forEach { ctr ->
-                        Text(
-                            text = ctr.sides.joinToString(" ｜ ") { "${it.label}：${it.summary}" },
-                            fontSize = 12.5.sp,
-                            color = InkSecondary,
-                            lineHeight = 19.5.sp
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("跨源评论情绪分布", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                        Text("$positivePct% 推荐 · $caveatPct% 提醒", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CeladonPrimary)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(positivePct.toFloat())
+                                .height(9.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(CeladonPrimary)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(caveatPct.toFloat())
+                                .height(9.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(AccentAmberBar)
                         )
                     }
+                    if (shopControversies.isNotEmpty()) {
+                        shopControversies.take(2).forEach { ctr ->
+                            Text(
+                                text = ctr.sides.joinToString(" ｜ ") { "${it.label}：${it.summary}" },
+                                fontSize = 12.5.sp,
+                                color = InkSecondary,
+                                lineHeight = 19.5.sp
+                            )
+                        }
+                    }
                 }
             }
 
-            // Primary Bottom CTA -> Pins shop & opens Pinboard (NO surprise LLM turn!)
-            FilledTonalButton(
+            // Red Reputation Frosted Mint Glass Card
+            val displayPros = if (shop.pros.isNotEmpty()) shop.pros else listOfNotNull(shop.oneLiner.takeIf { it.isNotBlank() })
+            if (displayPros.isNotEmpty()) {
+                LiquidGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 20.dp,
+                    tier = LiquidGlassTier.MintTint,
+                    hazeState = null
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = "口碑红榜 · 真实食客高频认可",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CeladonPrimary
+                        )
+                        displayPros.take(4).forEach { pro ->
+                            Text("✓ $pro", fontSize = 13.5.sp, color = InkPrimary, lineHeight = 20.5.sp)
+                        }
+                    }
+                }
+            }
+
+            // Black / Caveat Reputation Frosted Amber Glass Card
+            if (shop.cons.isNotEmpty() || shop.locationNote.isNotBlank()) {
+                LiquidGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 20.dp,
+                    tier = LiquidGlassTier.AmberTint,
+                    hazeState = null
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = "审慎避坑 · 去之前需留意",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AmberInk
+                        )
+                        shop.cons.take(4).forEach { con ->
+                            Text("⚠ $con", fontSize = 13.5.sp, color = InkPrimary, lineHeight = 20.5.sp)
+                        }
+                        if (shop.locationNote.isNotBlank()) {
+                            Text("⚠ ${shop.locationNote}", fontSize = 13.5.sp, color = InkPrimary, lineHeight = 20.5.sp)
+                        }
+                    }
+                }
+            }
+
+            // Primary Bottom Celadon Liquid Glass CTA
+            LiquidGlassPill(
+                text = if (isPinned) "前往预选排程车统筹行程 →" else "加入预选排程车并统筹行程 →",
+                tier = LiquidGlassTier.TintedCeladon,
+                hazeState = null,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                minHeight = 50.dp,
+                modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     onDismiss()
                     onPinAndOpenPinboard()
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = CeladonPrimary,
-                    contentColor = PureWhite
-                )
-            ) {
-                Text(
-                    text = if (isPinned) "前往预选排程车统筹行程 →" else "加入预选排程车并统筹行程 →",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                }
+            )
 
             Spacer(Modifier.height(8.dp))
         }
@@ -1001,43 +959,60 @@ private fun DetailPill(text: String, bg: Color, fg: Color) {
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
-            .padding(horizontal = 9.dp, vertical = 4.dp)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
-        Text(text = text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = fg)
+        Text(text = text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = fg)
     }
 }
 
 @Composable
 private fun EcosystemActionButton(
     label: String,
+    subLabel: String,
     icon: ImageVector,
+    tier: LiquidGlassTier,
     tint: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(13.dp))
-            .background(CeladonCanvas)
-            .border(1.dp, GlassBorder, RoundedCornerShape(13.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+    LiquidGlassBox(
+        modifier = modifier.heightIn(min = 58.dp),
+        tier = tier,
+        cornerRadius = 18.dp,
+        hazeState = null,
+        onClick = onClick,
+        contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(15.dp)
-        )
-        Spacer(Modifier.width(5.dp))
-        Text(
-            text = label,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = InkPrimary,
-            maxLines = 1
-        )
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = label,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = InkPrimary,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = subLabel,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = InkSecondary,
+                maxLines = 1
+            )
+        }
     }
 }

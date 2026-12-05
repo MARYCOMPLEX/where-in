@@ -28,27 +28,34 @@ import java.util.concurrent.ConcurrentHashMap
 
 // =============================================================================
 // Celadon Liquid Glass Palette (青瓷液态玻璃 · iOS 26 Calibrated)
-// 90%+ ultra-fresh pale porcelain/white canvas + single celadon accent + mineral turn tokens.
+// Luminous porcelain-celadon aurora canvas + optical glass tints + mineral turn tokens.
 // =============================================================================
 val PureWhite = Color(0xFFFFFFFF)
-val CeladonCanvas = Color(0xFFF3F8F7)
-val CeladonCanvasTop = Color(0xFFECF5F4)
-val CeladonCanvasBottom = Color(0xFFF7FAFA)
+val CeladonCanvas = Color(0xFFEDF6F5)
+val CeladonCanvasTop = Color(0xFFE5F4F2)
+val CeladonCanvasBottom = Color(0xFFF5F9F8)
 
-val GlassSurface = Color(0xF2FFFFFF)
-val GlassSurfaceSoft = Color(0xE8F7FBFA)
-val GlassMuted = Color(0xFFEEF5F4)
-val GlassBorder = Color(0xFFD7E6E3)
-val GlassBorderSubtle = Color(0xFFE7F0EE)
-val GlassHighlight = Color(0xEBFFFFFF)
-val DarkGlassSurface = Color(0xF2102022)
+val GlassSurface = Color(0xB8FFFFFF)
+val GlassSurfaceSoft = Color(0xD9F7FBFA)
+val GlassMuted = Color(0xB8EEF6F5)
+val GlassBorder = Color(0xFFD5E6E3)
+val GlassBorderSubtle = Color(0xFFE4F0EE)
+val GlassHighlight = Color(0xF5FFFFFF)
+val DarkGlassSurface = Color(0xE00B1D1F)
 
-// Primary Celadon & Deep Ink
-val CeladonPrimary = Color(0xFF0F8B7D)
-val CeladonDark = Color(0xFF0B6D62)
-val CeladonSoft = Color(0xFFE4F4F1)
-val CeladonSoftBorder = Color(0xFFBBE1DB)
-val CeladonDeepInk = Color(0xFF102022)
+// Primary Celadon & Deep Ink (Calibrated 1:1 with Figma iOS 26 Prototype)
+val CeladonPrimary = Color(0xFF0D7A72)
+val CeladonDark = Color(0xFF0F5954)
+val CeladonSoft = Color(0xFFCCFBF1)
+val CeladonSoftBorder = Color(0xFF99E6D8)
+val CeladonDeepInk = Color(0xFF0B1D1F)
+
+// Semantic Liquid Glass Tints (Mint / Amber / Rose)
+val MintSoft = Color(0xFFCCFBF1)
+val AmberSoftGlass = Color(0xFFFEF3C7)
+val AmberInk = Color(0xFF92400E)
+val RoseSoft = Color(0xFFFFE4E6)
+val RosePrimary = Color(0xFFBE123C)
 
 // Multi-Turn Mineral Marker Palette
 val TurnColor1 = Color(0xFF0F8B7D) // 第1轮：青瓷绿

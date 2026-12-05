@@ -10,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,6 +66,8 @@ import com.foodagent.app.ui.theme.AccentOrange
 import com.foodagent.app.ui.theme.AccentOrangeSoft
 import com.foodagent.app.ui.theme.AccentRed
 import com.foodagent.app.ui.theme.AccentRedSoft
+import com.foodagent.app.ui.theme.AmberInk
+import com.foodagent.app.ui.theme.AmberSoftGlass
 import com.foodagent.app.ui.theme.CeladonCanvas
 import com.foodagent.app.ui.theme.CeladonDeepInk
 import com.foodagent.app.ui.theme.CeladonPrimary
@@ -78,8 +81,15 @@ import com.foodagent.app.ui.theme.GlassSurface
 import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
+import com.foodagent.app.ui.theme.LiquidGlassBox
+import com.foodagent.app.ui.theme.LiquidGlassCard
+import com.foodagent.app.ui.theme.LiquidGlassPill
+import com.foodagent.app.ui.theme.LiquidGlassSlidingSegmentBar
+import com.foodagent.app.ui.theme.LiquidGlassTier
+import com.foodagent.app.ui.theme.MintSoft
 import com.foodagent.app.ui.theme.NavigationTarget
 import com.foodagent.app.ui.theme.PureWhite
+import com.foodagent.app.ui.theme.RoseSoft
 import java.util.Locale
 
 /**
@@ -209,19 +219,17 @@ private fun HotelGlassCard(
     onPinToggle: () -> Unit,
     onOpenCtrip: () -> Unit
 ) {
-    val borderStroke = when {
-        isPinned -> BorderStroke(1.5.dp, CeladonPrimary)
-        rankIndex == 0 -> BorderStroke(1.2.dp, CeladonSoftBorder)
-        else -> BorderStroke(1.dp, GlassBorder)
+    val borderColor = when {
+        isPinned -> CeladonPrimary.copy(alpha = 0.65f)
+        rankIndex == 0 -> CeladonSoftBorder
+        else -> null
     }
 
-    Surface(
+    LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = GlassSurface,
-        shadowElevation = 2.dp,
-        tonalElevation = 0.dp,
-        border = borderStroke
+        cornerRadius = 22.dp,
+        tier = LiquidGlassTier.RegularControl,
+        borderColor = borderColor
     ) {
         Column(
             modifier = Modifier
@@ -237,7 +245,7 @@ private fun HotelGlassCard(
             ) {
                 Row(
                     modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
                     verticalAlignment = Alignment.Top
                 ) {
                     Image(
@@ -245,9 +253,9 @@ private fun HotelGlassCard(
                         contentDescription = hotel.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .width(74.dp)
-                            .height(64.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .width(86.dp)
+                            .height(80.dp)
+                            .clip(RoundedCornerShape(16.dp))
                     )
                     Column(
                         modifier = Modifier.weight(1f),
@@ -258,10 +266,10 @@ private fun HotelGlassCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (rankIndex == 0) {
-                                SpatialMicroPill("综合首选", AccentBlueSoft, AccentBlue)
+                                SpatialMicroPill("综合首选", CeladonPrimary, PureWhite)
                             }
                             if (hotel.withinBudget == true) {
-                                SpatialMicroPill("预算内", CeladonSoft, CeladonPrimary)
+                                SpatialMicroPill("预算内", MintSoft, CeladonPrimary)
                             }
                             if (hotel.yearLabel.isNotBlank()) {
                                 SpatialMicroPill(hotel.yearLabel.replace("年", ""), GlassMuted, InkSecondary)
@@ -270,12 +278,12 @@ private fun HotelGlassCard(
 
                         Text(
                             text = hotel.name,
-                            fontSize = 16.5.sp,
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = InkPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            lineHeight = 22.5.sp
+                            lineHeight = 21.5.sp
                         )
 
                         val bedLabel = when {
@@ -293,7 +301,7 @@ private fun HotelGlassCard(
                         if (meta.isNotEmpty()) {
                             Text(
                                 text = meta,
-                                fontSize = 12.5.sp,
+                                fontSize = 12.sp,
                                 color = InkSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -309,11 +317,11 @@ private fun HotelGlassCard(
                     ) {
                         Text(
                             text = "¥${hotel.price}",
-                            fontSize = 19.sp,
+                            fontSize = 18.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (hotel.withinBudget == true) CeladonPrimary else InkPrimary
                         )
-                        Text("/ 晚", fontSize = 12.sp, color = InkMuted)
+                        Text("/ 晚", fontSize = 11.5.sp, color = InkMuted)
                     }
                 }
             }
@@ -323,39 +331,39 @@ private fun HotelGlassCard(
             if (locLine.isNotBlank()) {
                 Text(
                     text = locLine,
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
                     color = InkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            // Guest Pros + Caveats Recessed Porcelain Box
+            // Guest Pros + Caveats Frosted Box
             if (hotel.reviewPros.isNotEmpty() || hotel.reviewCaveats.isNotEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(CeladonCanvas)
-                        .border(1.dp, GlassBorderSubtle, RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(CeladonCanvas.copy(alpha = 0.72f))
+                        .border(1.dp, GlassBorderSubtle, RoundedCornerShape(14.dp))
                         .padding(horizontal = 11.dp, vertical = 9.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (hotel.reviewPros.isNotEmpty()) {
                         Text(
                             text = "✓ 住客好评：${hotel.reviewPros.take(2).joinToString("；")}",
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Medium,
                             color = CeladonPrimary,
-                            lineHeight = 19.5.sp
+                            lineHeight = 19.sp
                         )
                     }
                     if (hotel.reviewCaveats.isNotEmpty()) {
                         Text(
                             text = "! 留意提醒：${hotel.reviewCaveats.take(2).joinToString("；")}",
-                            fontSize = 13.sp,
-                            color = AccentAmber,
-                            lineHeight = 19.5.sp
+                            fontSize = 12.5.sp,
+                            color = AmberInk,
+                            lineHeight = 19.sp
                         )
                     }
                 }
@@ -379,52 +387,33 @@ private fun HotelGlassCard(
                 }
             }
 
-            // Dual Action Buttons: Ctrip Preview + Pin as Origin (NO auto-LLM send!)
+            // Dual Liquid Glass Capsule Buttons (携程看房 + 加入预选起点)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(GlassMuted)
-                        .border(1.dp, GlassBorderSubtle, RoundedCornerShape(13.dp))
-                        .clickable(onClick = onOpenCtrip)
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("携程看房", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
-                }
+                LiquidGlassPill(
+                    text = "携程看房",
+                    tier = LiquidGlassTier.ClearCapsule,
+                    hazeState = null,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    minHeight = 40.dp,
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenCtrip
+                )
 
-                Row(
-                    modifier = Modifier
-                        .weight(1.3f)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(if (isPinned) CeladonSoft else CeladonPrimary)
-                        .then(
-                            if (isPinned) Modifier.border(1.dp, CeladonSoftBorder, RoundedCornerShape(13.dp))
-                            else Modifier
-                        )
-                        .clickable(onClick = onPinToggle)
-                        .padding(vertical = 10.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (isPinned) Icons.Outlined.Check else Icons.Outlined.Add,
-                        contentDescription = null,
-                        tint = if (isPinned) CeladonPrimary else PureWhite,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = if (isPinned) "已加入预选起点" else "加入预选起点",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isPinned) CeladonPrimary else PureWhite
-                    )
-                }
+                LiquidGlassPill(
+                    text = if (isPinned) "已加入预选起点" else "加入预选起点",
+                    leadingIcon = if (isPinned) Icons.Outlined.Check else Icons.Outlined.Add,
+                    tier = if (isPinned) LiquidGlassTier.TintedCeladon else LiquidGlassTier.MintTint,
+                    hazeState = null,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    minHeight = 40.dp,
+                    modifier = Modifier.weight(1.35f),
+                    onClick = onPinToggle
+                )
             }
         }
     }
@@ -462,47 +451,30 @@ fun ItineraryTabSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 3-Segment Liquid Glass Sub-Tab Switcher
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(GlassMuted)
-                .border(1.dp, GlassBorderSubtle, RoundedCornerShape(14.dp))
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            SubSegmentPill(
-                label = "时间轴 (${plan.timeline.size})",
-                active = subTab == 0,
-                modifier = Modifier.weight(1f),
-                onClick = { subTab = 0 }
-            )
-            SubSegmentPill(
-                label = "高德路段 (${plan.routes.size})",
-                active = subTab == 1,
-                modifier = Modifier.weight(1f),
-                onClick = { subTab = 1 }
-            )
-            SubSegmentPill(
-                label = "通勤矩阵 (${plan.matrixCells.size})",
-                active = subTab == 2,
-                modifier = Modifier.weight(1f),
-                onClick = { subTab = 2 }
-            )
-        }
+        // 3-Segment Sliding Liquid Glass Sub-Tab Switcher (matching Figma Screen 05!)
+        LiquidGlassSlidingSegmentBar(
+            labels = listOf(
+                "时间轴 (${plan.timeline.size})",
+                "高德路段 (${plan.routes.size})",
+                "通勤矩阵 (${plan.matrixCells.size})"
+            ),
+            selectedIndex = subTab,
+            onSelect = { subTab = it },
+            activeTier = LiquidGlassTier.DarkOverlay,
+            trackTier = LiquidGlassTier.ClearCapsule,
+            height = 42.dp,
+            fontSize = 12.5.sp
+        )
 
         when (subTab) {
             0 -> {
                 if (plan.timeline.isEmpty()) {
                     EmptySubBlockPlaceholder("本轮暂无时间轴节点", "可切换上方「高德路段」或「通勤矩阵」查看实测路程。")
                 } else {
-                    Surface(
+                    LiquidGlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        color = GlassSurface,
-                        shadowElevation = 1.5.dp,
-                        border = BorderStroke(1.dp, GlassBorder)
+                        cornerRadius = 22.dp,
+                        tier = LiquidGlassTier.RegularControl
                     ) {
                         Column(
                             modifier = Modifier
@@ -521,7 +493,7 @@ fun ItineraryTabSection(
                                     fontWeight = FontWeight.Bold,
                                     color = InkPrimary
                                 )
-                                SpatialMicroPill("含营业时间校验", CeladonSoft, CeladonPrimary)
+                                SpatialMicroPill("含营业时间校验", MintSoft, CeladonPrimary)
                             }
                             plan.timeline.forEach { item ->
                                 TimelineNodeCard(item)
@@ -535,7 +507,7 @@ fun ItineraryTabSection(
                 if (plan.routes.isEmpty()) {
                     EmptySubBlockPlaceholder("本轮暂无高德逐段路线", "可切换「通勤矩阵」查看点对点耗时，或在预选车发起顺路排程。")
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         plan.routes.forEach { leg ->
                             RouteLegGlassCard(
                                 leg = leg,
@@ -563,16 +535,14 @@ fun ItineraryTabSection(
                 if (plan.matrixCells.isEmpty()) {
                     EmptySubBlockPlaceholder("本轮暂无多点通勤矩阵", "当同时对比多家酒店与门店距离时，这里会展示完整矩阵。")
                 } else {
-                    Surface(
+                    LiquidGlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        color = GlassSurface,
-                        shadowElevation = 1.5.dp,
-                        border = BorderStroke(1.dp, GlassBorder)
+                        cornerRadius = 22.dp,
+                        tier = LiquidGlassTier.RegularControl
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = "高德多点实测通勤矩阵 (${plan.matrixCells.size} 组)",
@@ -584,10 +554,10 @@ fun ItineraryTabSection(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(CeladonCanvas)
-                                        .border(1.dp, GlassBorderSubtle, RoundedCornerShape(12.dp))
-                                        .padding(horizontal = 11.dp, vertical = 9.dp),
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(CeladonCanvas.copy(alpha = 0.72f))
+                                        .border(1.dp, GlassBorderSubtle, RoundedCornerShape(14.dp))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -603,7 +573,7 @@ fun ItineraryTabSection(
                                     Text(
                                         text = "${String.format(Locale.US, "%.1f", cell.distanceKm)} km · ${cell.durationMin} 分",
                                         fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Bold,
                                         color = CeladonPrimary
                                     )
                                 }
@@ -618,59 +588,63 @@ fun ItineraryTabSection(
 
 @Composable
 private fun TimelineNodeCard(item: SpatialTimelineItem) {
-    val (dotColor, bgTint, badgeLabel) = when (item.riskLevel.lowercase()) {
-        "danger", "high", "error" -> Triple(AccentRed, AccentRedSoft, "防打烊预警")
-        "warn", "warning" -> Triple(AccentAmber, AccentAmberSoft, "排队提醒")
-        "ok", "safe" -> Triple(CeladonPrimary, CeladonSoft, "顺畅")
-        else -> Triple(AccentBlue, CeladonCanvas, "节点")
+    val (dotColor, glassTier, badgeLabel) = when (item.riskLevel.lowercase()) {
+        "danger", "high", "error" -> Triple(AccentRed, LiquidGlassTier.RoseTint, "防打烊预警")
+        "warn", "warning" -> Triple(AmberInk, LiquidGlassTier.AmberTint, "排队提醒")
+        "ok", "safe" -> Triple(CeladonPrimary, LiquidGlassTier.MintTint, "顺畅")
+        else -> Triple(AccentBlue, LiquidGlassTier.ClearCapsule, "节点")
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(bgTint)
-            .border(1.dp, dotColor.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
+    LiquidGlassBox(
+        modifier = Modifier.fillMaxWidth(),
+        tier = glassTier,
+        cornerRadius = 16.dp,
+        shadowElevation = 2.dp
     ) {
-        Box(
+        Row(
             modifier = Modifier
-                .padding(top = 5.dp)
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(dotColor)
-        )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = item.time,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = dotColor
-                )
-                Text(
-                    text = item.title,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = InkPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                SpatialMicroPill(badgeLabel, PureWhite, dotColor)
-            }
-            if (item.detail.isNotBlank()) {
-                Text(
-                    text = item.detail,
-                    fontSize = 13.5.sp,
-                    color = InkSecondary,
-                    lineHeight = 21.sp
-                )
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 5.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = item.time,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = dotColor
+                    )
+                    Text(
+                        text = item.title,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = InkPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    SpatialMicroPill(badgeLabel, PureWhite.copy(alpha = 0.86f), dotColor)
+                }
+                if (item.detail.isNotBlank()) {
+                    Text(
+                        text = item.detail,
+                        fontSize = 13.5.sp,
+                        color = InkSecondary,
+                        lineHeight = 21.sp
+                    )
+                }
             }
         }
     }
@@ -689,17 +663,15 @@ private fun RouteLegGlassCard(
         else -> "驾车/打车"
     }
 
-    Surface(
+    LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = GlassSurface,
-        shadowElevation = 1.5.dp,
-        border = BorderStroke(1.dp, GlassBorder)
+        cornerRadius = 20.dp,
+        tier = LiquidGlassTier.RegularControl
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(13.dp),
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -717,7 +689,7 @@ private fun RouteLegGlassCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        SpatialMicroPill(modeLabel, CeladonSoft, CeladonPrimary)
+                        SpatialMicroPill(modeLabel, MintSoft, CeladonPrimary)
                         Text(
                             text = title,
                             fontSize = 14.5.sp,
@@ -745,23 +717,17 @@ private fun RouteLegGlassCard(
                 }
 
                 Spacer(Modifier.width(8.dp))
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(CeladonPrimary)
-                        .clickable(onClick = onNavigate)
-                        .padding(horizontal = 11.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Navigation,
-                        contentDescription = null,
-                        tint = PureWhite,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text("导航", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PureWhite)
-                }
+                LiquidGlassPill(
+                    text = "导航",
+                    leadingIcon = Icons.Outlined.Navigation,
+                    tier = LiquidGlassTier.TintedCeladon,
+                    hazeState = null,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    minHeight = 32.dp,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                    onClick = onNavigate
+                )
             }
 
             if (leg.steps.isNotEmpty()) {
@@ -846,11 +812,10 @@ fun EmptySubBlockPlaceholder(
     title: String,
     subtitle: String
 ) {
-    Surface(
+    LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = GlassSurface,
-        border = BorderStroke(1.dp, GlassBorder)
+        cornerRadius = 22.dp,
+        tier = LiquidGlassTier.RegularControl
     ) {
         Column(
             modifier = Modifier
