@@ -1,5 +1,6 @@
 package com.foodagent.app.core.edge
 
+import com.foodagent.app.core.model.ShopPhotoUrlUtils
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -256,6 +257,23 @@ class OnDeviceDianpingRunner(
             maxItems = 8,
             maxLen = 280
         )
+        val rawCover = optClean(raw, "cover_url")
+            .ifBlank { optClean(raw, "coverUrl") }
+            .ifBlank { optClean(raw, "default_pic") }
+            .ifBlank { optClean(raw, "defaultPic") }
+            .ifBlank { optClean(raw, "photo_url") }
+            .ifBlank { optClean(raw, "pic_url") }
+        val rawPhotos = extractRawPhotoUrls(
+            raw.optJSONArray("photo_urls")
+                ?: raw.optJSONArray("photoUrls")
+                ?: raw.optJSONArray("photos")
+                ?: raw.optJSONArray("pics")
+        )
+        val cleanPhotos = ShopPhotoUrlUtils.deduplicatePhotos(
+            primaryCover = rawCover,
+            rawPhotos,
+            maxCount = 10
+        )
 
         return JSONObject().apply {
             put("shop_id", shopId)
@@ -275,10 +293,34 @@ class OnDeviceDianpingRunner(
             put("avg_price", avgPrice)
             put("average_price", avgPrice)
             if (tel.isNotEmpty()) put("tel", tel)
+            if (cleanPhotos.isNotEmpty()) {
+                put("cover_url", cleanPhotos.first())
+                put("photo_urls", JSONArray(cleanPhotos))
+            }
             if (dishes.length() > 0) put("recommended_dishes", dishes)
             if (snippets.length() > 0) put("snippets", snippets)
             put("collected_at", collectedAt)
         }
+    }
+
+    private fun extractRawPhotoUrls(arr: JSONArray?): List<String> {
+        if (arr == null) return emptyList()
+        val out = mutableListOf<String>()
+        for (i in 0 until arr.length()) {
+            val item = arr.opt(i) ?: continue
+            val candidate = when (item) {
+                is JSONObject -> optClean(item, "url")
+                    .ifBlank { optClean(item, "picUrl") }
+                    .ifBlank { optClean(item, "originUrl") }
+                    .ifBlank { optClean(item, "photoUrl") }
+                    .ifBlank { optClean(item, "defaultPic") }
+                else -> item.toString().trim()
+            }
+            if (candidate.isNotEmpty() && candidate != "null") {
+                out.add(candidate)
+            }
+        }
+        return out
     }
 
     private fun parsePositiveInt(raw: Any?): Int? {
@@ -572,6 +614,30 @@ class OnDeviceDianpingRunner(
                     var m = clean(v).replace(/,/g, '').match(/\d+/);
                     return m ? Number(m[0]) : null;
                   }
+                  function normPhotoUrl(raw) {
+                    var s = clean(raw).replace(/^['"]|['"]$/g, '');
+                    if (!s || s.indexOf('data:') === 0 || s.indexOf('blob:') === 0) return '';
+                    if (s.indexOf('//') === 0) s = 'https:' + s;
+                    else if (s.indexOf('http://') === 0) s = 'https://' + s.slice(7);
+                    if (s.indexOf('https://') !== 0) return '';
+                    var low = s.toLowerCase();
+                    if (/blank\.|placeholder|avatar|userface|headimg|\/icon|favicon|sprite|loading|captcha|qrcode|\.svg(\?|$)|\.gif(\?|$)/.test(low)) return '';
+                    return s;
+                  }
+                  function extractImgFromEl(el) {
+                    if (!el) return '';
+                    var attrs = ['data-big', 'data-origin', 'data-src', 'data-lazyload', 'data-original', 'src'];
+                    for (var i = 0; i < attrs.length; i++) {
+                      var v = normPhotoUrl(el.getAttribute && el.getAttribute(attrs[i]));
+                      if (v) return v;
+                    }
+                    try {
+                      var bg = (el.style && el.style.backgroundImage) || (window.getComputedStyle && window.getComputedStyle(el).backgroundImage) || '';
+                      var bm = String(bg).match(/url\(([^)]+)\)/i);
+                      if (bm && bm[1]) return normPhotoUrl(bm[1]);
+                    } catch (_) {}
+                    return '';
+                  }
                   function extractPcShopList() {
                     var rows = Array.from(document.querySelectorAll('#shop-all-list li, .shop-list li'));
                     var out = [];
@@ -611,6 +677,8 @@ class OnDeviceDianpingRunner(
                         .map(function(a) { return clean(a.textContent); })
                         .filter(Boolean)
                         .slice(0, 6);
+                      var picEl = row.querySelector('.pic img, .shop-pic img, .pic a, .pic');
+                      var coverUrl = extractImgFromEl(picEl);
 
                       var item = {
                         shop_id: String(sid),
@@ -622,6 +690,10 @@ class OnDeviceDianpingRunner(
                         avg_price: priceTxt.slice(0, 40),
                         recommended_dishes: dishes
                       };
+                      if (coverUrl) {
+                        item.cover_url = coverUrl;
+                        item.photo_urls = [coverUrl];
+                      }
                       if (rating !== null && !isNaN(rating)) item.public_rating = rating;
                       if (reviewCount !== null) item.review_count = reviewCount;
                       out.push(item);
@@ -645,7 +717,18 @@ class OnDeviceDianpingRunner(
                             for (var i = 0; i < cur.length && out.length < 10; i++) {
                               var it = cur[i];
                               if (it && typeof it === 'object' && (it.shopName || it.shopId || it.shopUuid) && (it.shopName || it.name)) {
-                                out.push({
+                                var stCover = normPhotoUrl(it.defaultPic || it.picUrl || it.mainPic || it.coverUrl || it.headImg || it.photoUrl || '');
+                                var stPhotos = [];
+                                if (stCover) stPhotos.push(stCover);
+                                var rawArr = it.photoList || it.pics || it.photos || it.picList || [];
+                                if (Array.isArray(rawArr)) {
+                                  for (var pi = 0; pi < rawArr.length && stPhotos.length < 6; pi++) {
+                                    var pu = typeof rawArr[pi] === 'string' ? rawArr[pi] : (rawArr[pi] && (rawArr[pi].originUrl || rawArr[pi].picUrl || rawArr[pi].url || rawArr[pi].photoUrl));
+                                    var npu = normPhotoUrl(pu);
+                                    if (npu && stPhotos.indexOf(npu) === -1) stPhotos.push(npu);
+                                  }
+                                }
+                                var stItem = {
                                   shop_id: String(it.shopUuid || it.shopId || it.id || ('dp_st_' + i)),
                                   name: clean(it.shopName || it.name).slice(0, 120),
                                   district: clean(it.regionName || it.district).slice(0, 80),
@@ -654,7 +737,12 @@ class OnDeviceDianpingRunner(
                                   opening_hours: clean(it.businessHours || it.openTime).slice(0, 120),
                                   public_rating: it.shopPowerRate || it.shopPower || it.score || it.starScore || it.rating || null,
                                   avg_price: clean(it.avgPrice || it.priceText).slice(0, 40)
-                                });
+                                };
+                                if (stPhotos.length > 0) {
+                                  stItem.cover_url = stPhotos[0];
+                                  stItem.photo_urls = stPhotos;
+                                }
+                                out.push(stItem);
                               } else if (it && typeof it === 'object') {
                                 queue.push(it);
                               }
@@ -777,17 +865,117 @@ class OnDeviceDianpingRunner(
                     }
                     return '';
                   }
+                  function normPhotoUrl(raw) {
+                    var s = clean(raw).replace(/^['"]|['"]$/g, '');
+                    if (!s || s.indexOf('data:') === 0 || s.indexOf('blob:') === 0) return '';
+                    if (s.indexOf('//') === 0) s = 'https:' + s;
+                    else if (s.indexOf('http://') === 0) s = 'https://' + s.slice(7);
+                    if (s.indexOf('https://') !== 0) return '';
+                    var low = s.toLowerCase();
+                    if (/blank\.|placeholder|avatar|userface|headimg|\/icon|favicon|sprite|loading|captcha|qrcode|watermark|badge|medal|vip_|level_|star_|\.svg(\?|$)|\.gif(\?|$)/.test(low)) return '';
+                    if (/(?:@|%40|\/|_)(?:[1-7]?\d)w_(?:[1-7]?\d)h/.test(low)) return '';
+                    return s;
+                  }
+                  function photoBaseKey(url) {
+                    return url.split('?')[0].split('#')[0].split('@')[0].split('%40')[0].toLowerCase();
+                  }
+                  function pushPhoto(arr, seen, raw) {
+                    if (arr.length >= 10) return;
+                    var u = normPhotoUrl(raw);
+                    if (!u) return;
+                    var k = photoBaseKey(u);
+                    if (!seen[k]) {
+                      seen[k] = true;
+                      arr.push(u);
+                    }
+                  }
+                  function collectPhotosFromArray(list, arr, seen) {
+                    if (!Array.isArray(list)) return;
+                    for (var i = 0; i < list.length && arr.length < 10; i++) {
+                      var it = list[i];
+                      if (typeof it === 'string') {
+                        pushPhoto(arr, seen, it);
+                      } else if (it && typeof it === 'object') {
+                        pushPhoto(arr, seen, it.originUrl || it.bigPicUrl || it.picUrl || it.photoUrl || it.url || it.defaultPic || it.imgUrl || it.dishPic || it.thumbUrl || '');
+                      }
+                    }
+                  }
+                  function collectPhotosFromShopObj(obj, arr, seen) {
+                    if (!obj || typeof obj !== 'object') return;
+                    pushPhoto(arr, seen, obj.defaultPic || obj.defaultPicUrl || obj.mainPic || obj.mainPicUrl || obj.shopPic || obj.coverPic || obj.headPic || obj.picUrl || obj.coverUrl || '');
+                    collectPhotosFromArray(obj.pics, arr, seen);
+                    collectPhotosFromArray(obj.picList, arr, seen);
+                    collectPhotosFromArray(obj.photoList, arr, seen);
+                    collectPhotosFromArray(obj.photos, arr, seen);
+                    collectPhotosFromArray(obj.shopPicList, arr, seen);
+                    collectPhotosFromArray(obj.albumList, arr, seen);
+                    collectPhotosFromArray(obj.headPics, arr, seen);
+                    collectPhotosFromArray(obj.bannerPics, arr, seen);
+                    collectPhotosFromArray(obj.picInfoList, arr, seen);
+                    if (obj.shopAlbum && typeof obj.shopAlbum === 'object') {
+                      collectPhotosFromArray(obj.shopAlbum.pics || obj.shopAlbum.photoList || obj.shopAlbum.list, arr, seen);
+                    }
+                  }
+                  function extractDomGalleryPhotos() {
+                    var arr = [];
+                    var seen = {};
+                    try {
+                      var og = document.querySelector('meta[property="og:image"], meta[name="og:image"]');
+                      if (og) pushPhoto(arr, seen, og.getAttribute('content') || '');
+                      var selectors = [
+                        '#basic-info .photos img',
+                        '#basic-info .pic img',
+                        '.shop-photo img',
+                        '.head-photo img',
+                        '.photo-thumb img',
+                        '.album-pic img',
+                        '.pic-box img',
+                        '.thumb-wrapper img',
+                        '.swiper-slide img',
+                        '[class*="shopPic"] img',
+                        '[class*="headPic"] img',
+                        '[class*="shop-img"] img',
+                        '[class*="album"] img',
+                        '[class*="banner"] img',
+                        '[class*="carousel"] img',
+                        '[class*="gallery"] img',
+                        '.recommend-photo img',
+                        '.dish-img img'
+                      ];
+                      var els = document.querySelectorAll(selectors.join(', '));
+                      for (var i = 0; i < els.length && arr.length < 10; i++) {
+                        var img = els[i];
+                        if (img.closest && img.closest('.review-list, .comment-list, .user-info, .avatar, header, footer, nav')) continue;
+                        if (img.naturalWidth && img.naturalHeight && (img.naturalWidth < 120 || img.naturalHeight < 90)) continue;
+                        var src = img.getAttribute('data-big') || img.getAttribute('data-origin') || img.getAttribute('data-src') || img.getAttribute('data-lazyload') || img.getAttribute('data-original') || img.getAttribute('src') || '';
+                        pushPhoto(arr, seen, src);
+                      }
+                      if (arr.length < 4) {
+                        var bgNodes = document.querySelectorAll('.photo-thumb, .pic-box, [class*="shopPic"], [class*="headPic"], [class*="album"] [style*="background-image"]');
+                        for (var b = 0; b < bgNodes.length && arr.length < 10; b++) {
+                          var bg = (bgNodes[b].style && bgNodes[b].style.backgroundImage) || (window.getComputedStyle && window.getComputedStyle(bgNodes[b]).backgroundImage) || '';
+                          var bm = String(bg).match(/url\(([^)]+)\)/i);
+                          if (bm && bm[1]) pushPhoto(arr, seen, bm[1]);
+                        }
+                      }
+                    } catch (_) {}
+                    return arr;
+                  }
                   function extractFromXhrCache() {
                     try {
                       var cache = window.__xhrCache__;
                       if (!cache || typeof cache !== 'object') return null;
                       var keys = Object.keys(cache);
                       var shopPayload = null;
+                      var shopInfoPayload = null;
                       var fullName = '';
                       var rankText = '';
                       var extraDishes = [];
+                      var extraAlbumPhotos = [];
+                      var extraAlbumSeen = {};
                       for (var i = 0; i < keys.length; i++) {
                         var k = String(keys[i] || '');
+                        var lowK = k.toLowerCase();
                         var entry = cache[k];
                         var data = entry && typeof entry === 'object' ? entry.data : null;
                         if (!data || typeof data !== 'object') continue;
@@ -796,6 +984,7 @@ class OnDeviceDianpingRunner(
                         } else if (k.indexOf('wxmapi/shop/shopinfo') !== -1) {
                           var info = data.shopInfo;
                           if (info && typeof info === 'object') {
+                            shopInfoPayload = info;
                             if (info.shopName) fullName = clean(info.shopName);
                             var dishList = info.dishTagList || info.recommendDishes || [];
                             if (Array.isArray(dishList)) {
@@ -810,9 +999,24 @@ class OnDeviceDianpingRunner(
                           if (ri && typeof ri === 'object') {
                             rankText = clean(ri.rankName || ri.title || '');
                           }
+                        } else if ((lowK.indexOf('photo') !== -1 || lowK.indexOf('album') !== -1 || lowK.indexOf('pic') !== -1 || lowK.indexOf('dish') !== -1) &&
+                                   lowK.indexOf('user') === -1 && lowK.indexOf('avatar') === -1 && lowK.indexOf('review') === -1) {
+                          collectPhotosFromShopObj(data, extraAlbumPhotos, extraAlbumSeen);
+                          collectPhotosFromArray(data.list || data.items || data.records || data.dishList || data.recommendDishes, extraAlbumPhotos, extraAlbumSeen);
                         }
                       }
                       if (!shopPayload) return null;
+                      var photos = [];
+                      var photoSeen = {};
+                      // Strictly prioritize official Dianping primary storefront cover FIRST!
+                      collectPhotosFromShopObj(shopPayload, photos, photoSeen);
+                      collectPhotosFromShopObj(shopInfoPayload, photos, photoSeen);
+                      for (var ap = 0; ap < extraAlbumPhotos.length && photos.length < 10; ap++) {
+                        pushPhoto(photos, photoSeen, extraAlbumPhotos[ap]);
+                      }
+                      if (shopInfoPayload && Array.isArray(shopInfoPayload.dishTagList || shopInfoPayload.recommendDishes)) {
+                        collectPhotosFromArray(shopInfoPayload.dishTagList || shopInfoPayload.recommendDishes, photos, photoSeen);
+                      }
                       var name = fullName;
                       if (!name) {
                         var base = clean(shopPayload.name || '');
@@ -850,7 +1054,7 @@ class OnDeviceDianpingRunner(
                         snippets.push('分项评分：' + clean(shopPayload.scoreText));
                       }
 
-                      return {
+                      var outObj = {
                         shop_id: clean(shopPayload.shopUuid || shopPayload.shopuuid || shopPayload.id || ''),
                         name: name.slice(0, 120),
                         category: clean(shopPayload.categoryName || '').slice(0, 80),
@@ -864,6 +1068,11 @@ class OnDeviceDianpingRunner(
                         recommended_dishes: extraDishes,
                         snippets: snippets
                       };
+                      if (photos.length > 0) {
+                        outObj.cover_url = photos[0];
+                        outObj.photo_urls = photos;
+                      }
+                      return outObj;
                     } catch (_) {}
                     return null;
                   }
@@ -875,7 +1084,11 @@ class OnDeviceDianpingRunner(
                       for (var i = 0; i < ldNodes.length; i++) {
                         var obj = JSON.parse(ldNodes[i].textContent || '{}');
                         if (obj && obj.name) {
-                          return {
+                          var ldPhotos = [];
+                          var ldSeen = {};
+                          if (typeof obj.image === 'string') pushPhoto(ldPhotos, ldSeen, obj.image);
+                          else if (Array.isArray(obj.image)) collectPhotosFromArray(obj.image, ldPhotos, ldSeen);
+                          var ldOut = {
                             name: clean(obj.name).slice(0, 120),
                             address: obj.address && obj.address.streetAddress ? clean(obj.address.streetAddress).slice(0, 200) : '',
                             opening_hours: Array.isArray(obj.openingHours) ? obj.openingHours.join(', ').slice(0, 120) : clean(obj.openingHours).slice(0, 120),
@@ -883,13 +1096,21 @@ class OnDeviceDianpingRunner(
                             avg_price: clean(obj.priceRange).slice(0, 40),
                             tel: clean(obj.telephone).slice(0, 40)
                           };
+                          if (ldPhotos.length > 0) {
+                            ldOut.cover_url = ldPhotos[0];
+                            ldOut.photo_urls = ldPhotos;
+                          }
+                          return ldOut;
                         }
                       }
                       var st = window.__INITIAL_STATE__ || window.__NEXT_DATA__ || window._pageData;
                       if (st && typeof st === 'object') {
                         var info = st.shopInfo || (st.props && st.props.pageProps && st.props.pageProps.shopInfo) || null;
                         if (info && (info.shopName || info.name)) {
-                          return {
+                          var stPhotos = [];
+                          var stSeen = {};
+                          collectPhotosFromShopObj(info, stPhotos, stSeen);
+                          var stOut = {
                             shop_id: clean(info.shopUuid || info.shopId || ''),
                             name: clean(info.shopName || info.name).slice(0, 120),
                             category: clean(info.categoryName).slice(0, 80),
@@ -900,6 +1121,11 @@ class OnDeviceDianpingRunner(
                             avg_price: clean(info.avgPrice || info.priceText).slice(0, 40),
                             tel: clean(info.phoneNo || info.tel).slice(0, 40)
                           };
+                          if (stPhotos.length > 0) {
+                            stOut.cover_url = stPhotos[0];
+                            stOut.photo_urls = stPhotos;
+                          }
+                          return stOut;
                         }
                       }
                     } catch (_) {}
@@ -958,6 +1184,15 @@ class OnDeviceDianpingRunner(
                     var domSnippets = revEls.map(function(r) { return clean(r.textContent).slice(0, 260); }).filter(Boolean);
                     var snippets = (Array.isArray(stDetail.snippets) ? stDetail.snippets : []).concat(domSnippets).slice(0, 8);
 
+                    var mergedPhotos = [];
+                    var mergedSeen = {};
+                    if (stDetail.cover_url) pushPhoto(mergedPhotos, mergedSeen, stDetail.cover_url);
+                    if (Array.isArray(stDetail.photo_urls)) collectPhotosFromArray(stDetail.photo_urls, mergedPhotos, mergedSeen);
+                    var domGallery = extractDomGalleryPhotos();
+                    for (var gp = 0; gp < domGallery.length && mergedPhotos.length < 10; gp++) {
+                      pushPhoto(mergedPhotos, mergedSeen, domGallery[gp]);
+                    }
+
                     var name = (stDetail.name || domName).slice(0, 120);
                     if (name.length > 0) {
                       var payload = {
@@ -977,6 +1212,10 @@ class OnDeviceDianpingRunner(
                         viewport_w: window.innerWidth || 0,
                         viewport_h: window.innerHeight || 0
                       };
+                      if (mergedPhotos.length > 0) {
+                        payload.cover_url = mergedPhotos[0];
+                        payload.photo_urls = mergedPhotos;
+                      }
                       if (scoreVal !== null && scoreVal !== undefined && scoreVal !== '') payload.public_rating = scoreVal;
                       if (stDetail.review_count) payload.review_count = stDetail.review_count;
                       bridge.postMessage(JSON.stringify(payload));

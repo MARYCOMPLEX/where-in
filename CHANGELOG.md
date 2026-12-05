@@ -9,6 +9,19 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-05
+
+### Fixed
+- **彻底修复门店详情封面图与大众点评实际封面不一致并消灭误导性本地假美食兜底图（`OnDeviceDianpingRunner.kt`、`AmapClient.kt`、`Models.kt`、`TurnFactLedger.kt`、`DossierAssembler.kt`、`JsonMappers.kt`、`OnDeviceToolRegistry.kt`、`ShopPhotoComponents.kt`）**：
+  - 在大众点评 PC 搜索（`#shop-all-list li .pic img` / 页面状态树）与详情探针（`window.__xhrCache__` 中的 `unify/shop.bin` 官方封面 `defaultPic`、`wxmapi/shop/shopinfo`、相册/推荐菜接口、JSON-LD `image`、`og:image` 及 DOM 相册节点）打通真实封面图与多图相册提取，严格置顶大众点评官方主封面并经白名单输出 `cover_url` + `photo_urls`（最多 10 张，继续严禁任何个人券/会员折扣泄露）；同步在高德 `AmapClient` 提取 POI `photos` 数组作为二次实拍图补充。
+  - 新增 `ShopPhotoUrlUtils`（自动升级 `//` 与 `http://` 为 `https://`、过滤头像/图标/SVG/GIF/极小缩略图，并在保留原始签名参数前提下对同源多尺寸 CDN 变体去重）及 `buildShopImageRequest()`（自动附带桌面 `User-Agent` 与平台 `Referer` 头，避免 `meituan.net`/`dpfile.com` 防盗链 403）。
+  - 在 `OnDeviceToolRegistry` 引入 `shop_photo_schema = 2` 自动失效升级前的无图旧缓存；彻底移除列表、预选车与详情页中误导性的本地静态食物兜底图（如小笼包 `img_soup_dumplings`），无图时改为诚实的青瓷磨砂占位卡并直达大众点评官方相册。
+
+### Added
+- **门店详情多图滑动相册轮播与全屏液态玻璃灯箱（`ShopPhotoComponents.kt`、`RestaurantSection.kt`、`PinboardAndSettingsSheets.kt`、`ChatScreen.kt`）**：
+  - 详情页顶部升级为可左右滑动的 `HorizontalPager` 多图实拍画廊（附动态页码圆点与 `1 / N 相册` 液态玻璃胶囊），支持点击打开符合安全区/挖孔规范的全屏 `ShopPhotoLightboxDialog` 原图浏览器与底部缩略图导航条；同步打通 `PinnedShop.coverUrl` 使预选排程车及地图切入详情均完整保留实拍封面。
+  - 新增 `ShopPhotoPipelineTest.kt`（6 项全链路单测 + 禁止 UI 引用本地假食物兜底图的静态架构守卫），并扩展 `scripts/verify_mumu_overlays_and_bounds.py` 自动化验证多图轮播左滑、全屏灯箱与无图诚实占位。
+
 ## [1.5.1] - 2026-12-05
 
 ### Fixed

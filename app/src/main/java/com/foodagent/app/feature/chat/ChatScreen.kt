@@ -1022,6 +1022,9 @@ fun ChatScreen(viewModel: ChatViewModel) {
                     mapLaunchSpec = null
                     scope.launch { workspacePagerState.animateScrollToPage(2) }
                 } else {
+                    val matchedPin = uiState.pinnedShops.firstOrNull {
+                        it.id == marker.id || (norm.isNotEmpty() && ShopHashUtils.normalizeDedupKey(it.name) == norm)
+                    }
                     val matchedShop = allRestaurants.firstOrNull {
                         it.id == marker.id || (norm.isNotEmpty() && ShopHashUtils.normalizeDedupKey(it.name) == norm)
                     } ?: RestaurantCard(
@@ -1035,7 +1038,9 @@ fun ChatScreen(viewModel: ChatViewModel) {
                         openingHours = marker.openingHours,
                         tel = marker.tel,
                         lat = marker.lat,
-                        lng = marker.lng
+                        lng = marker.lng,
+                        coverUrl = matchedPin?.coverUrl,
+                        photoUrls = listOfNotNull(matchedPin?.coverUrl)
                     )
                     mapLaunchSpec = null
                     viewModel.openShopDetail(matchedShop)

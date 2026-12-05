@@ -156,7 +156,6 @@ import com.foodagent.app.ui.theme.RoseSoft
 import com.foodagent.app.ui.theme.computeResponsiveSheetPagerBounds
 import com.foodagent.app.ui.theme.safeBottomDockPadding
 import com.foodagent.app.ui.theme.safeHorizontalEdges
-import com.foodagent.app.ui.theme.fallbackShopDrawableRes
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -582,7 +581,6 @@ fun PinboardBottomSheet(
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 pinnedRestaurants.forEachIndexed { idx, shop ->
-                                    val fallbackRes = fallbackShopDrawableRes(shop.name, idx + 1)
                                     val hoursBadge = shop.openingHours.takeIf { it.isNotBlank() } ?: "核对营业时间"
                                     val (hBg, hFg) = when {
                                         idx % 3 == 0 -> AccentAmberSoft to AccentAmber
@@ -604,13 +602,12 @@ fun PinboardBottomSheet(
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Image(
-                                                painter = painterResource(fallbackRes),
-                                                contentDescription = shop.name,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(42.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
+                                            ShopCoverThumbnail(
+                                                photoUrl = shop.coverUrl,
+                                                shopName = shop.name,
+                                                category = shop.category,
+                                                size = 44.dp,
+                                                cornerRadius = 11.dp
                                             )
                                             Column(
                                                 modifier = Modifier.weight(1f),

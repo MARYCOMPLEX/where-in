@@ -185,6 +185,12 @@ def seed_demo_data() -> None:
                         "cons": ["仅营业至 13:00，建议错峰"],
                         "lat": 31.3005,
                         "lng": 120.6295,
+                        "coverUrl": "https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=800&q=80",
+                        "photoUrls": [
+                            "https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=800&q=80",
+                            "https://images.unsplash.com/photo-1555126634-323283e090fa?w=800&q=80",
+                            "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?w=800&q=80",
+                        ],
                     },
                     {
                         "id": "dp_yabashengjian_02",
@@ -296,6 +302,7 @@ def seed_demo_data() -> None:
             "lng": 120.6295,
             "pinnedAt": now_ms - 1000,
             "kind": "restaurant",
+            "coverUrl": "https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=800&q=80",
         },
     ]
     adb(
@@ -455,22 +462,55 @@ def main() -> int:
         adb_shell("input keyevent 4")
         time.sleep(0.6)
 
-        # 6. Shops Tab -> Shop Detail Bottom Sheet
+        # 6. Shops Tab -> Real Thumbnail + Multi-Photo Carousel + Lightbox + Honest Empty-Photo Placeholder
         nodes = dump_ui_nodes()
         tap_node(nodes, "门店 2")
-        time.sleep(0.9)
+        time.sleep(2.2)
         nodes = dump_ui_nodes()
+        capture_screen(out_dir / "stress_08b_shops_list.png")
         tap_node(nodes, "同得兴")
-        time.sleep(1.1)
+        time.sleep(2.2)
         nodes = dump_ui_nodes()
         capture_screen(out_dir / "stress_09_shop_detail.png")
         assert_in_safe_bounds("ShopDetailSheet", nodes, "同得兴", h, top_cut, bot_cut)
+        album_pill = assert_in_safe_bounds("ShopDetailMultiPhoto", nodes, "1 / 3 相册", h, top_cut, bot_cut)
+
+        # Swipe carousel horizontally to slide 2/3
+        swipe_y = max(top_cut + 120, album_pill["t"] - 90)
+        adb_shell(f"input swipe {int(w * 0.80)} {swipe_y} {int(w * 0.18)} {swipe_y} 260")
+        time.sleep(1.2)
+        nodes = dump_ui_nodes()
+        capture_screen(out_dir / "stress_09a_shop_detail_slide2.png")
+        album_pill_2 = assert_in_safe_bounds("ShopDetailSlide2", nodes, "2 / 3 相册", h, top_cut, bot_cut)
+
+        # Tap album pill to open full-screen ShopPhotoLightboxDialog
+        adb_shell(f"input tap {album_pill_2['cx']} {album_pill_2['cy']}")
+        time.sleep(1.4)
+        nodes = dump_ui_nodes()
+        capture_screen(out_dir / "stress_09c_photo_lightbox.png")
+        assert_in_safe_bounds("ShopPhotoLightbox", nodes, "实拍相册", h, top_cut, bot_cut)
+        assert_in_safe_bounds("ShopPhotoLightbox", nodes, "关闭相册", h, top_cut, bot_cut)
+        adb_shell("input keyevent 4")
+        time.sleep(0.7)
+
         # Scroll ShopDetailSheet to bottom & assert primary CTA clears bottom cutout!
         adb_shell(f"input swipe {w // 2} {int(h * 0.75)} {w // 2} {int(h * 0.25)} 300")
         time.sleep(0.8)
         nodes = dump_ui_nodes()
         capture_screen(out_dir / "stress_09b_shop_detail_bottom.png")
         assert_in_safe_bounds("ShopDetailSheetBottom", nodes, "前往预选排程车", h, top_cut, bot_cut)
+        adb_shell("input keyevent 4")
+        time.sleep(0.7)
+
+        # Verify honest 0-photo placeholder on second shop (zero misleading baozi stock photo!)
+        nodes = dump_ui_nodes()
+        tap_node(nodes, "哑巴生煎")
+        time.sleep(1.1)
+        nodes = dump_ui_nodes()
+        capture_screen(out_dir / "stress_09d_shop_detail_nophoto.png")
+        assert_in_safe_bounds("ShopDetailNoPhoto", nodes, "去大众点评查看真实封面与相册", h, top_cut, bot_cut)
+        adb_shell("input keyevent 4")
+        time.sleep(0.6)
 
         # 7. Waterfall Curved-Edge Profile Verification on Map Explorer
         print(f"\nSwitching to curved-edge waterfall profile: {WATERFALL_OVERLAY}")

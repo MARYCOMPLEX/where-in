@@ -2,6 +2,7 @@ package com.foodagent.app.core.tools
 
 import com.foodagent.app.core.model.DiagnosticItem
 import com.foodagent.app.core.model.DiagnosticStatus
+import com.foodagent.app.core.model.ShopPhotoUrlUtils
 import com.foodagent.app.core.storage.SecretKeyStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -1065,6 +1066,21 @@ class AmapClient(
         val distRaw = asAmapString(raw.opt("distance"))
         val distM = if (distRaw.isNotEmpty()) asAmapInt(distRaw) else null
         val formattedLoc = GeoMath.formatLngLat(loc.first, loc.second)
+        val rawPhotos = raw.optJSONArray("photos")
+        val extractedPhotos = buildList {
+            if (rawPhotos != null) {
+                for (i in 0 until rawPhotos.length()) {
+                    val item = rawPhotos.opt(i) ?: continue
+                    val rawUrl = when (item) {
+                        is JSONObject -> asAmapString(item.opt("url"))
+                        is String -> asAmapString(item)
+                        else -> ""
+                    }
+                    if (rawUrl.isNotEmpty()) add(rawUrl)
+                }
+            }
+        }
+        val cleanPhotos = ShopPhotoUrlUtils.deduplicatePhotos(null, extractedPhotos, maxCount = 6)
         return GeoPlaceFact(
             poiId = asAmapString(raw.opt("id")).ifBlank { formattedLoc },
             name = asAmapString(raw.opt("name")).ifBlank { formattedLoc },
@@ -1078,7 +1094,8 @@ class AmapClient(
             rating = asAmapOptionalDouble(bizExt.opt("rating")),
             costYuan = asAmapOptionalDouble(bizExt.opt("cost")),
             businessHours = hours,
-            distanceM = distM
+            distanceM = distM,
+            photoUrls = cleanPhotos
         )
     }
 

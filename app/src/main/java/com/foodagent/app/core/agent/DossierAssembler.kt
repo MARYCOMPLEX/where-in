@@ -2,6 +2,7 @@ package com.foodagent.app.core.agent
 
 import com.foodagent.app.core.model.AppConfig
 import com.foodagent.app.core.model.ShopHashUtils
+import com.foodagent.app.core.model.ShopPhotoUrlUtils
 import com.foodagent.app.core.model.ShopProfileRecord
 import com.foodagent.app.core.model.TurnTokenUsage
 import com.foodagent.app.core.tools.ToolExecutionResult
@@ -236,6 +237,7 @@ class DossierAssembler {
         var openingHours: String,
         var tel: String,
         var coverUrl: String?,
+        val photoUrls: MutableList<String>,
         var oneLiner: String,
         val dishes: MutableList<String>,
         val pros: MutableList<String>,
@@ -361,6 +363,12 @@ class DossierAssembler {
                     val pros = item.optStrings("pros", "highlights").distinct().take(5).toMutableList()
                     val cons = item.optStrings("cons", "warnings", "caveats").distinct().take(5).toMutableList()
 
+                    val mergedPhotos = ShopPhotoUrlUtils.deduplicatePhotos(
+                        primaryCover = shopFact?.coverUrl,
+                        shopFact?.photoUrls.orEmpty(),
+                        poiFact?.photoUrls.orEmpty(),
+                        maxCount = 10
+                    )
                     candidates.add(
                         CandidateShop(
                             id = stableId,
@@ -373,7 +381,8 @@ class DossierAssembler {
                             address = address,
                             openingHours = openingHours,
                             tel = tel,
-                            coverUrl = shopFact?.coverUrl,
+                            coverUrl = mergedPhotos.firstOrNull(),
+                            photoUrls = mergedPhotos.toMutableList(),
                             oneLiner = item.optClean("one_liner", "oneLiner", "reason"),
                             dishes = dishes,
                             pros = pros,
@@ -629,6 +638,7 @@ class DossierAssembler {
                     if (shop.openingHours.isNotBlank()) put("openingHours", shop.openingHours)
                     if (shop.tel.isNotBlank()) put("tel", shop.tel)
                     shop.coverUrl?.let { put("coverUrl", it) }
+                    if (shop.photoUrls.isNotEmpty()) put("photoUrls", JSONArray(shop.photoUrls))
                     if (shop.oneLiner.isNotBlank()) put("oneLiner", shop.oneLiner)
                     put("recommendedDishes", JSONArray(shop.dishes))
                     put("pros", JSONArray(shop.pros))
@@ -844,6 +854,7 @@ class DossierAssembler {
         selectedShops.forEach { s ->
             val id = s.shopId.takeIf { ShopHashUtils.isRealMerchantId(it) }
                 ?: ShopHashUtils.computeRestaurantHash32(s.name, s.tel)
+            val sPhotos = ShopPhotoUrlUtils.deduplicatePhotos(s.coverUrl, s.photoUrls, maxCount = 10)
             out.add(
                 CandidateShop(
                     id = id,
@@ -856,7 +867,8 @@ class DossierAssembler {
                     address = s.address,
                     openingHours = s.openingHours,
                     tel = s.tel,
-                    coverUrl = s.coverUrl,
+                    coverUrl = sPhotos.firstOrNull(),
+                    photoUrls = sPhotos.toMutableList(),
                     oneLiner = s.snippets.firstOrNull().orEmpty(),
                     dishes = s.recommendedDishes.toMutableList(),
                     pros = mutableListOf(),
@@ -871,6 +883,7 @@ class DossierAssembler {
         selectedPois.forEach { p ->
             val id = p.poiId.takeIf { ShopHashUtils.isRealMerchantId(it) }
                 ?: ShopHashUtils.computeRestaurantHash32(p.name, p.tel)
+            val pPhotos = ShopPhotoUrlUtils.deduplicatePhotos(null, p.photoUrls, maxCount = 6)
             out.add(
                 CandidateShop(
                     id = id,
@@ -883,7 +896,8 @@ class DossierAssembler {
                     address = p.address,
                     openingHours = p.openingHours,
                     tel = p.tel,
-                    coverUrl = null,
+                    coverUrl = pPhotos.firstOrNull(),
+                    photoUrls = pPhotos.toMutableList(),
                     oneLiner = "",
                     dishes = mutableListOf(),
                     pros = mutableListOf(),
@@ -1018,7 +1032,14 @@ class DossierAssembler {
                 if (ex.address.isBlank()) ex.address = cand.address
                 if (ex.openingHours.isBlank()) ex.openingHours = cand.openingHours
                 if (ex.tel.isBlank()) ex.tel = cand.tel
-                if (ex.coverUrl == null) ex.coverUrl = cand.coverUrl
+                val mergedPhotos = ShopPhotoUrlUtils.deduplicatePhotos(
+                    primaryCover = ex.coverUrl ?: cand.coverUrl,
+                    ex.photoUrls,
+                    cand.photoUrls,
+                    maxCount = 10
+                )
+                ex.coverUrl = mergedPhotos.firstOrNull()
+                ex.photoUrls.clear(); ex.photoUrls.addAll(mergedPhotos)
                 if (ex.oneLiner.isBlank()) ex.oneLiner = cand.oneLiner
                 if (ex.locationNote.isBlank()) ex.locationNote = cand.locationNote
                 if (ex.lat == null || ex.lng == null) {

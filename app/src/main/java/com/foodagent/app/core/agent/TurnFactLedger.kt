@@ -1,6 +1,7 @@
 package com.foodagent.app.core.agent
 
 import com.foodagent.app.core.model.ShopHashUtils
+import com.foodagent.app.core.model.ShopPhotoUrlUtils
 import com.foodagent.app.core.model.TurnMemorySummary
 import com.foodagent.app.core.tools.ToolExecutionResult
 import com.foodagent.app.core.tools.ToolStatus
@@ -27,6 +28,7 @@ data class PoiFact(
     val lat: Double? = null,
     val lng: Double? = null,
     val distanceM: Int? = null,
+    val photoUrls: List<String> = emptyList(),
     val source: String = "amap"
 ) : LedgerFact
 
@@ -43,6 +45,7 @@ data class ShopFact(
     val openingHours: String = "",
     val tel: String = "",
     val coverUrl: String? = null,
+    val photoUrls: List<String> = emptyList(),
     val lat: Double? = null,
     val lng: Double? = null,
     val recommendedDishes: List<String> = emptyList(),
@@ -427,6 +430,12 @@ class TurnFactLedger {
                     haversineMeters(lat, lng, cur.lat, cur.lng) <= 50.0)
         }
         val shortId = existing?.shortId ?: nextId("p")
+        val poiPhotos = ShopPhotoUrlUtils.deduplicatePhotos(
+            primaryCover = obj.optClean("cover_url", "coverUrl").takeIf { it.isNotEmpty() },
+            obj.optStrings("photo_urls", "photoUrls", "photos"),
+            existing?.photoUrls.orEmpty(),
+            maxCount = 6
+        )
         val fact = PoiFact(
             shortId = shortId,
             poiId = poiId.ifEmpty { existing?.poiId.orEmpty() },
@@ -442,6 +451,7 @@ class TurnFactLedger {
             lat = lat ?: existing?.lat,
             lng = lng ?: existing?.lng,
             distanceM = obj.optIntNullable("distance_m", "distance") ?: existing?.distanceM,
+            photoUrls = poiPhotos,
             source = "amap"
         )
         factsById[shortId] = fact
@@ -874,9 +884,18 @@ class TurnFactLedger {
         }
         val dishes = (existing?.recommendedDishes.orEmpty() + obj.optStrings("recommended_dishes", "recommendedDishes", "dishes")).distinct().take(6)
         val snippets = (existing?.snippets.orEmpty() + obj.optStrings("snippets", "reviews", "comments")).distinct().take(10)
-        val cover = obj.optClean("cover_url", "coverUrl", "photo_url")
-            .takeIf { it.startsWith("http://") || it.startsWith("https://") }
-            ?: existing?.coverUrl
+        val incomingCover = ShopPhotoUrlUtils.normalize(
+            obj.optClean("cover_url", "coverUrl", "default_pic", "photo_url")
+        )
+        val incomingPhotos = obj.optStrings("photo_urls", "photoUrls", "photos", "pics")
+        // Detail enrichment (usually richer multi-photo album) takes priority over earlier search thumbnails
+        val mergedPhotos = ShopPhotoUrlUtils.deduplicatePhotos(
+            primaryCover = incomingCover ?: existing?.coverUrl,
+            incomingPhotos,
+            existing?.photoUrls.orEmpty(),
+            maxCount = 10
+        )
+        val cover = mergedPhotos.firstOrNull()
 
         val fact = ShopFact(
             shortId = shortId,
@@ -891,6 +910,7 @@ class TurnFactLedger {
             openingHours = obj.optClean("opening_hours", "openingHours", "business_hours").ifEmpty { existing?.openingHours.orEmpty() },
             tel = obj.optClean("tel", "phone").ifEmpty { existing?.tel.orEmpty() },
             coverUrl = cover,
+            photoUrls = mergedPhotos,
             lat = obj.optDoubleNullable("lat", "latitude") ?: existing?.lat,
             lng = obj.optDoubleNullable("lng", "longitude", "lon") ?: existing?.lng,
             recommendedDishes = dishes,
@@ -1074,6 +1094,7 @@ class TurnFactLedger {
             fact.lat?.let { put("lat", it) }
             fact.lng?.let { put("lng", it) }
             fact.distanceM?.let { put("distanceM", it) }
+            if (fact.photoUrls.isNotEmpty()) put("photoUrls", JSONArray(fact.photoUrls))
             put("source", fact.source)
         }
         is ShopFact -> JSONObject().apply {
@@ -1090,6 +1111,7 @@ class TurnFactLedger {
             put("openingHours", fact.openingHours)
             put("tel", fact.tel)
             fact.coverUrl?.let { put("coverUrl", it) }
+            if (fact.photoUrls.isNotEmpty()) put("photoUrls", JSONArray(fact.photoUrls))
             fact.lat?.let { put("lat", it) }
             fact.lng?.let { put("lng", it) }
             put("recommendedDishes", JSONArray(fact.recommendedDishes))
@@ -1208,6 +1230,7 @@ class TurnFactLedger {
                 lat = obj.optDoubleNullable("lat"),
                 lng = obj.optDoubleNullable("lng"),
                 distanceM = obj.optIntNullable("distanceM"),
+                photoUrls = obj.optStrings("photoUrls"),
                 source = obj.optClean("source").ifEmpty { "amap" }
             )
             "shop" -> ShopFact(
@@ -1223,6 +1246,7 @@ class TurnFactLedger {
                 openingHours = obj.optClean("openingHours"),
                 tel = obj.optClean("tel"),
                 coverUrl = obj.optClean("coverUrl").takeIf { it.isNotEmpty() },
+                photoUrls = obj.optStrings("photoUrls"),
                 lat = obj.optDoubleNullable("lat"),
                 lng = obj.optDoubleNullable("lng"),
                 recommendedDishes = obj.optStrings("recommendedDishes"),

@@ -140,7 +140,13 @@ class OnDeviceToolRegistry(
                     val stalePreTokenCache = normName == ToolNames.XHS_NOTES_SEARCH &&
                         cachedStatus == ToolStatus.OK_WITH_DATA &&
                         cachedSchema < XHS_SEARCH_TOKEN_CACHE_SCHEMA
-                    if (!stalePreTokenCache) {
+                    val cachedPhotoSchema = restored.optInt("shop_photo_schema", 0)
+                    val stalePrePhotoCache = (normName in ToolNames.DIANPING_TOOLS ||
+                        normName == ToolNames.GEO_RESOLVE_LOCATION ||
+                        normName == ToolNames.GEO_SEARCH_AROUND) &&
+                        cachedStatus == ToolStatus.OK_WITH_DATA &&
+                        cachedPhotoSchema < SHOP_PHOTO_CACHE_SCHEMA
+                    if (!stalePreTokenCache && !stalePrePhotoCache) {
                         context.onProgress(ToolProgressEvent.Info("命中本地缓存：$normName"))
                         return buildResult(
                             toolName = normName,
@@ -226,6 +232,12 @@ class OnDeviceToolRegistry(
                     put("factPayload", liveResult.factPayload)
                     if (normName == ToolNames.XHS_NOTES_SEARCH) {
                         put("xhs_token_schema", XHS_SEARCH_TOKEN_CACHE_SCHEMA)
+                    }
+                    if (normName in ToolNames.DIANPING_TOOLS ||
+                        normName == ToolNames.GEO_RESOLVE_LOCATION ||
+                        normName == ToolNames.GEO_SEARCH_AROUND
+                    ) {
+                        put("shop_photo_schema", SHOP_PHOTO_CACHE_SCHEMA)
                     }
                 }
                 cacheStore.putToolCache(
@@ -775,6 +787,7 @@ class OnDeviceToolRegistry(
         const val TTL_WEBVIEW_DATA_MS = 3L * 24L * 3600L * 1000L   // 3 days
         const val TTL_WEBVIEW_EXPLICIT_EMPTY_MS = 2L * 3600L * 1000L // 2 hours
         private const val XHS_SEARCH_TOKEN_CACHE_SCHEMA = 2
+        private const val SHOP_PHOTO_CACHE_SCHEMA = 2
 
         fun createDefault(
             cacheStore: AgentCacheStore,

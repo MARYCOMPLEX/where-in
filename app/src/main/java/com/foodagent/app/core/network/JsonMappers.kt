@@ -12,6 +12,7 @@ import com.foodagent.app.core.model.PinnedShop
 import com.foodagent.app.core.model.RestaurantCard
 import com.foodagent.app.core.model.SessionThread
 import com.foodagent.app.core.model.ShopHashUtils
+import com.foodagent.app.core.model.ShopPhotoUrlUtils
 import com.foodagent.app.core.model.SpatialMarker
 import com.foodagent.app.core.model.SpatialPlan
 import com.foodagent.app.core.model.SpatialRouteLeg
@@ -172,9 +173,15 @@ object JsonMappers {
         val category = obj.optCleanString("category", "cuisine", "food_type")
             .ifEmpty { sp.optCleanString("category", "cuisine") }
 
-        val coverUrl = obj.optCleanString("coverUrl", "cover_url", "image", "photo_url", "thumbnail")
+        val rawCover = obj.optCleanString("coverUrl", "cover_url", "image", "photo_url", "thumbnail")
             .ifEmpty { sp.optCleanString("coverUrl", "cover_url", "default_pic", "photo_url") }
-            .takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        val photoUrls = ShopPhotoUrlUtils.deduplicatePhotos(
+            primaryCover = rawCover,
+            obj.optStringList("photoUrls", "photo_urls", "photos", "pics", "images"),
+            sp.optStringList("photoUrls", "photo_urls", "photos", "pics", "images"),
+            maxCount = 10
+        )
+        val coverUrl = photoUrls.firstOrNull()
 
         val dishes = (
             obj.optStringList("recommendedDishes", "recommended_dishes", "dishes", "must_try", "signature_dishes") +
@@ -206,6 +213,7 @@ object JsonMappers {
             openingHours = openingHours,
             tel = tel,
             coverUrl = coverUrl,
+            photoUrls = photoUrls,
             oneLiner = oneLiner,
             dishes = dishes,
             pros = pros,
@@ -228,13 +236,20 @@ object JsonMappers {
             if (existing == null) {
                 deduped[key] = card
             } else {
+                val mergedPhotos = ShopPhotoUrlUtils.deduplicatePhotos(
+                    primaryCover = existing.coverUrl ?: card.coverUrl,
+                    existing.photoUrls,
+                    card.photoUrls,
+                    maxCount = 10
+                )
                 deduped[key] = existing.copy(
                     rating = card.rating ?: existing.rating,
                     averagePrice = card.averagePrice ?: existing.averagePrice,
                     district = card.district.ifEmpty { existing.district },
                     address = card.address.ifEmpty { existing.address },
                     openingHours = card.openingHours.ifEmpty { existing.openingHours },
-                    coverUrl = card.coverUrl ?: existing.coverUrl,
+                    coverUrl = mergedPhotos.firstOrNull(),
+                    photoUrls = mergedPhotos,
                     oneLiner = card.oneLiner.ifEmpty { existing.oneLiner },
                     dishes = (existing.dishes + card.dishes).distinct().take(6),
                     pros = (existing.pros + card.pros).distinct().take(5),
@@ -574,6 +589,7 @@ object JsonMappers {
         if (shop.tel.isNotBlank()) put("tel", shop.tel)
         if (shop.brand.isNotBlank()) put("brand", shop.brand)
         if (shop.yearLabel.isNotBlank()) put("yearLabel", shop.yearLabel)
+        shop.coverUrl?.takeIf { it.isNotBlank() }?.let { put("coverUrl", it) }
     }
 
     fun pinnedShopFromJson(obj: JSONObject): PinnedShop? {
@@ -595,7 +611,8 @@ object JsonMappers {
             kind = obj.optCleanString("kind").ifEmpty { "restaurant" },
             tel = obj.optCleanString("tel"),
             brand = obj.optCleanString("brand"),
-            yearLabel = obj.optCleanString("yearLabel")
+            yearLabel = obj.optCleanString("yearLabel"),
+            coverUrl = ShopPhotoUrlUtils.normalize(obj.optCleanString("coverUrl", "cover_url"))
         )
     }
 
@@ -675,6 +692,7 @@ object JsonMappers {
                     put("openingHours", r.openingHours)
                     put("tel", r.tel)
                     r.coverUrl?.let { put("coverUrl", it) }
+                    if (r.photoUrls.isNotEmpty()) put("photoUrls", JSONArray(r.photoUrls))
                     put("oneLiner", r.oneLiner)
                     put("dishes", JSONArray(r.dishes))
                     put("pros", JSONArray(r.pros))

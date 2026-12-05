@@ -105,7 +105,6 @@ import com.foodagent.app.ui.theme.NavigationTarget
 import com.foodagent.app.ui.theme.PureWhite
 import com.foodagent.app.ui.theme.RosePrimary
 import com.foodagent.app.ui.theme.RoseSoft
-import com.foodagent.app.ui.theme.fallbackShopDrawableRes
 import com.foodagent.app.ui.theme.safeBottomDockPadding
 import com.foodagent.app.ui.theme.safeHorizontalEdges
 import java.util.Locale
@@ -237,7 +236,7 @@ private fun RestaurantItemCard(
     onTogglePin: () -> Unit,
     onClick: () -> Unit
 ) {
-    val fallbackRes = fallbackShopDrawableRes(card.name, card.rank)
+    val primaryPhoto = card.effectivePhotos.firstOrNull()
 
     LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
@@ -257,16 +256,12 @@ private fun RestaurantItemCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                AsyncImage(
-                    model = card.coverUrl ?: fallbackRes,
-                    placeholder = painterResource(fallbackRes),
-                    error = painterResource(fallbackRes),
-                    contentDescription = card.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(74.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(GlassMuted)
+                ShopCoverThumbnail(
+                    photoUrl = primaryPhoto,
+                    shopName = card.name,
+                    category = card.category,
+                    size = 74.dp,
+                    cornerRadius = 16.dp
                 )
 
                 Column(
@@ -612,7 +607,7 @@ fun ShopDetailBottomSheet(
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val fallbackRes = fallbackShopDrawableRes(shop.name, shop.rank)
+    val shopPhotos = remember(shop.coverUrl, shop.photoUrls) { shop.effectivePhotos }
     val shopControversies = controversies.filter { it.topic.contains(shop.name.take(3)) }
 
     val proCount = shop.pros.size.coerceAtLeast(1)
@@ -641,64 +636,26 @@ fun ShopDetailBottomSheet(
                 .padding(top = 6.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Hero Rounded Photo + Dark-Glass Floating Rating Pill + Floating Close Orb (Screen 07!)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(172.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(GlassMuted)
-            ) {
-                AsyncImage(
-                    model = shop.coverUrl ?: fallbackRes,
-                    placeholder = painterResource(fallbackRes),
-                    error = painterResource(fallbackRes),
-                    contentDescription = shop.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                LiquidGlassBox(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp),
-                    tier = LiquidGlassTier.DarkOverlay,
-                    cornerRadius = 999.dp,
-                    hazeState = null
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        if (shop.rating != null) {
-                            Text(
-                                text = "★ ${String.format(Locale.US, "%.1f", shop.rating)}",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = AccentOrangeBright
-                            )
-                        }
-                        Text(
-                            text = "· 多源核验 #${shop.rank}",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = PureWhite
+            // Multi-Photo Swipeable Hero Gallery (Real Dianping Cover + Album, or Honest Empty Header)
+            ShopDetailHeroPhotoCarousel(
+                photos = shopPhotos,
+                shopName = shop.name,
+                category = shop.category,
+                rating = shop.rating,
+                rank = shop.rank,
+                onOpenDianpingAlbum = {
+                    onRequestExternalJump(
+                        ExternalJumpRequest(
+                            platformLabel = "大众点评",
+                            targetName = shop.name,
+                            description = "查看大众点评门店真实封面图、实拍相册与推荐菜",
+                            accent = AccentOrange,
+                            onProceed = { ExternalAppLauncher.openDianpingShop(context, shop.id, shop.name) }
                         )
-                    }
-                }
-                LiquidGlassOrb(
-                    icon = Icons.Outlined.Close,
-                    contentDescription = "关闭",
-                    onClick = onDismiss,
-                    size = 38.dp,
-                    iconSize = 18.dp,
-                    tier = LiquidGlassTier.DarkOverlay,
-                    hazeState = null,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(12.dp)
-                )
-            }
+                    )
+                },
+                onClose = onDismiss
+            )
 
             // Title + Pinned CTA
             Row(

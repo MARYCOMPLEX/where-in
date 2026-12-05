@@ -184,6 +184,7 @@ data class RestaurantCard(
     val openingHours: String = "",
     val tel: String = "",
     val coverUrl: String? = null,
+    val photoUrls: List<String> = emptyList(),
     val oneLiner: String = "",
     val dishes: List<String> = emptyList(),
     val pros: List<String> = emptyList(),
@@ -192,6 +193,13 @@ data class RestaurantCard(
     val lat: Double? = null,
     val lng: Double? = null
 ) {
+    val effectivePhotos: List<String>
+        get() = ShopPhotoUrlUtils.deduplicatePhotos(
+            primaryCover = coverUrl,
+            photoUrls,
+            maxCount = 10
+        )
+
     fun toPinnedShop(): PinnedShop = PinnedShop(
         id = id,
         name = name,
@@ -204,7 +212,8 @@ data class RestaurantCard(
         lat = lat,
         lng = lng,
         kind = "restaurant",
-        tel = tel
+        tel = tel,
+        coverUrl = effectivePhotos.firstOrNull()
     )
 }
 
@@ -223,7 +232,8 @@ data class PinnedShop(
     val kind: String = "restaurant", // "restaurant" | "hotel"
     val tel: String = "",
     val brand: String = "",
-    val yearLabel: String = ""
+    val yearLabel: String = "",
+    val coverUrl: String? = null
 ) {
     val isHotel: Boolean
         get() = kind.equals("hotel", ignoreCase = true)
@@ -396,5 +406,122 @@ object ShopHashUtils {
     fun isRealMerchantId(value: String?): Boolean {
         val trimmed = value?.trim().orEmpty()
         return trimmed.isNotEmpty() && !recPattern.matches(trimmed)
+    }
+}
+
+/**
+ * Shared normalizer & anti-garbage filter for real merchant cover & album photo URLs
+ * (Dianping `p0/p1.meituan.net`, `qcloud.dpfile.com`, `img.meituan.net`, AMap `store.is.autonavi.com`, etc.).
+ *
+ * Guarantees HTTPS-only compatibility with Android `cleartextTrafficPermitted="false"`,
+ * rejects icons/avatars/placeholders/SVGs/GIFs, and deduplicates thumbnail vs full-res variants
+ * of the same asset without breaking signed CDN query parameters.
+ */
+object ShopPhotoUrlUtils {
+    private val blockedSubstrings = listOf(
+        "blank.",
+        "placeholder",
+        "default_avatar",
+        "default-avatar",
+        "userface",
+        "/avatar",
+        "headimg",
+        "/icon",
+        "favicon",
+        "logo.",
+        "_logo",
+        "sprite",
+        "loading",
+        "captcha",
+        "verify.",
+        "qrcode",
+        "watermark",
+        "vip_",
+        "medal",
+        "level_",
+        "star_",
+        "badge",
+        "miniprogram",
+        "spacer.gif",
+        "pixel.gif",
+        "transparent.png"
+    )
+
+    private val tinyDimensionRegex = Regex("""(?:@|%40|/|_)(?:[1-7]?\d)w_(?:[1-7]?\d)h|(?:^|[/_-])(?:16|24|30|32|36|40|48|50|60|64)x(?:16|24|30|32|36|40|48|50|60|64)(?:[._/-]|$)""", RegexOption.IGNORE_CASE)
+
+    fun normalize(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        var s = raw.trim()
+            .removePrefix("\"")
+            .removeSuffix("\"")
+            .removePrefix("'")
+            .removeSuffix("'")
+            .replace("&amp;", "&")
+            .trim()
+        if (s.isEmpty() || s.equals("null", ignoreCase = true) || s.equals("undefined", ignoreCase = true)) {
+            return null
+        }
+        if (s.startsWith("data:", ignoreCase = true) || s.startsWith("blob:", ignoreCase = true)) {
+            return null
+        }
+        s = when {
+            s.startsWith("//") -> "https:$s"
+            s.startsWith("http://", ignoreCase = true) -> "https://${s.substring(7)}"
+            s.startsWith("https://", ignoreCase = true) -> s
+            else -> return null
+        }
+        if (s.length < 16 || s.length > 1200) return null
+        val lower = s.lowercase()
+        val pathOnly = lower.substringBefore('?').substringBefore('#')
+        if (pathOnly.endsWith(".svg") || pathOnly.endsWith(".gif") || pathOnly.endsWith(".ico")) {
+            return null
+        }
+        if (blockedSubstrings.any { it in lower }) return null
+        if (tinyDimensionRegex.containsMatchIn(lower)) return null
+        return s
+    }
+
+    /**
+     * Canonical key stripping CDN resize suffixes (`@240w_180h...`, `%40...`) and query params
+     * so identical Dianping assets at different resolutions deduplicate cleanly without mutating
+     * signed CDN URLs.
+     */
+    fun canonicalDedupKey(normalizedUrl: String): String {
+        val noQuery = normalizedUrl.substringBefore('?').substringBefore('#')
+        return noQuery
+            .substringBefore('@')
+            .substringBefore("%40")
+            .lowercase()
+    }
+
+    /**
+     * Merges a primary cover (strictly preserved at index 0 when valid) with ordered photo lists,
+     * keeping the highest-priority valid URL per canonical asset up to [maxCount].
+     */
+    fun deduplicatePhotos(
+        primaryCover: String?,
+        vararg lists: List<String>,
+        maxCount: Int = 10
+    ): List<String> {
+        val out = ArrayList<String>(maxCount)
+        val seenKeys = HashSet<String>()
+
+        fun tryAdd(candidate: String?) {
+            if (out.size >= maxCount) return
+            val norm = normalize(candidate) ?: return
+            val key = canonicalDedupKey(norm)
+            if (seenKeys.add(key)) {
+                out.add(norm)
+            }
+        }
+
+        tryAdd(primaryCover)
+        for (list in lists) {
+            for (item in list) {
+                tryAdd(item)
+                if (out.size >= maxCount) return out
+            }
+        }
+        return out
     }
 }

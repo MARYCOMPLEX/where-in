@@ -207,6 +207,7 @@ data class GeoPlaceFact(
     val costYuan: Double? = null,
     val businessHours: String? = null,
     val distanceM: Int? = null,
+    val photoUrls: List<String> = emptyList(),
     val coordinateSystem: String = "GCJ-02"
 ) {
     val locationStr: String
@@ -226,6 +227,10 @@ data class GeoPlaceFact(
         put("lat", latitude)
         put("lng", longitude)
         if (distanceM != null) put("distance_m", distanceM)
+        if (photoUrls.isNotEmpty()) {
+            put("cover_url", photoUrls.first())
+            put("photo_urls", JSONArray(photoUrls))
+        }
         put("coordinate_system", coordinateSystem)
     }
 }
