@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Language
@@ -118,34 +121,24 @@ fun PlatformChallengeSheet(
     ModalBottomSheet(
         onDismissRequest = handleRequestCancel,
         sheetState = sheetState,
-        containerColor = Color.Transparent,
+        containerColor = Color(0xF0F7FBFA),
         scrimColor = Color(0x5209181A),
-        dragHandle = null
+        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+        dragHandle = { LiquidGlassSheetDragHandle() },
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
     ) {
         ApplyWindowBehindBlur(blurRadiusPx = 56, dimAmount = 0.34f)
 
-        LiquidGlassBox(
-            modifier = Modifier.fillMaxWidth(),
-            tier = LiquidGlassTier.SheetFrost,
-            cornerRadius = 36.dp,
-            hazeState = null
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .safeBottomDockPadding()
+                .safeHorizontalEdges(spec = spec)
+                .padding(top = 6.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .safeBottomDockPadding()
-                    .safeHorizontalEdges(spec = spec)
-                    .padding(bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LiquidGlassSheetDragHandle()
-                }
-
-                // Header badges (DarkOverlay + Amber/Mint)
+            // Header badges (DarkOverlay + Amber/Mint)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -325,7 +318,6 @@ fun PlatformChallengeSheet(
                 )
 
                 Spacer(Modifier.height(4.dp))
-            }
         }
     }
 

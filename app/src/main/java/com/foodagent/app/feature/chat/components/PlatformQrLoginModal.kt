@@ -55,8 +55,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.foodagent.app.core.edge.IsolatedWebViewEngine
 import com.foodagent.app.core.edge.PlatformQrLoginSession
 import com.foodagent.app.core.edge.QrLoginStep
@@ -73,6 +71,7 @@ import com.foodagent.app.ui.theme.InkMuted
 import com.foodagent.app.ui.theme.InkPrimary
 import com.foodagent.app.ui.theme.InkSecondary
 import com.foodagent.app.ui.theme.LiquidGlassBox
+import com.foodagent.app.ui.theme.LiquidGlassDialogHost
 import com.foodagent.app.ui.theme.LiquidGlassOrb
 import com.foodagent.app.ui.theme.LiquidGlassPill
 import com.foodagent.app.ui.theme.LiquidGlassTier
@@ -123,12 +122,11 @@ fun PlatformQrLoginModal(
     }
 
     val qrSpec = LocalAdaptiveScreenSpec.current
-    Dialog(
+    LiquidGlassDialogHost(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        blurRadiusPx = 56,
+        dimAmount = 0.36f
     ) {
-        ApplyWindowBehindBlur(blurRadiusPx = 56, dimAmount = 0.36f)
-
         LiquidGlassBox(
             modifier = Modifier
                 .fillMaxWidth()
@@ -740,21 +738,17 @@ fun InteractiveVerificationWebViewDialog(
     }
 
     val dlgSpec = LocalAdaptiveScreenSpec.current
-    Dialog(
+    LiquidGlassDialogHost(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnClickOutside = false
-        )
+        dismissOnClickOutside = false,
+        blurRadiusPx = 56,
+        dimAmount = 0.36f,
+        verticalSafeMargin = 8.dp
     ) {
-        ApplyWindowBehindBlur(blurRadiusPx = 56, dimAmount = 0.36f)
-
         LiquidGlassBox(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.90f)
-                .safeTopBarPadding()
-                .safeBottomDockPadding()
+                .fillMaxHeight(0.92f)
                 .safeHorizontalEdges(spec = dlgSpec),
             tier = LiquidGlassTier.SheetFrost,
             cornerRadius = 30.dp,

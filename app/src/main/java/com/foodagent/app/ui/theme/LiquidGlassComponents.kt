@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -116,11 +117,11 @@ fun LiquidGlassConfirmDialog(
     val accentFg = if (isDestructive) AccentRed else CeladonPrimary
 
     val spec = LocalAdaptiveScreenSpec.current
-    Dialog(
+    LiquidGlassDialogHost(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        blurRadiusPx = 56,
+        dimAmount = 0.36f
     ) {
-        ApplyWindowBehindBlur(blurRadiusPx = 56, dimAmount = 0.36f)
         LiquidGlassBox(
             modifier = Modifier
                 .fillMaxWidth()
@@ -133,6 +134,7 @@ fun LiquidGlassConfirmDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -256,15 +258,17 @@ fun LiquidGlassActionSheet(
         containerColor = Color(0xF0F7FBFA),
         scrimColor = Color(0x52081719),
         shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
-        dragHandle = { LiquidGlassSheetDragHandle() }
+        dragHandle = { LiquidGlassSheetDragHandle() },
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
     ) {
         ApplyWindowBehindBlur(blurRadiusPx = 54, dimAmount = 0.34f)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .safeBottomDockPadding()
                 .safeHorizontalEdges(spec = spec)
-                .padding(vertical = 8.dp),
+                .padding(top = 6.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(
@@ -588,17 +592,16 @@ fun DiagnosticLogViewerDialog(
     )
 
     val spec = LocalAdaptiveScreenSpec.current
-    Dialog(
+    LiquidGlassDialogHost(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        blurRadiusPx = 56,
+        dimAmount = 0.38f
     ) {
-        ApplyWindowBehindBlur(blurRadiusPx = 56, dimAmount = 0.38f)
         LiquidGlassBox(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 600.dp)
-                .safeHorizontalEdges(spec = spec)
-                .padding(vertical = 20.dp),
+                .safeHorizontalEdges(spec = spec),
             tier = LiquidGlassTier.SheetFrost,
             cornerRadius = 30.dp,
             hazeState = null
@@ -667,7 +670,8 @@ fun DiagnosticLogViewerDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 210.dp, max = 420.dp)
+                        .weight(1f, fill = false)
+                        .heightIn(min = 160.dp, max = 400.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(Color(0xEBF2F8F7))
                         .border(1.dp, CeladonPrimary.copy(alpha = 0.22f), RoundedCornerShape(18.dp))

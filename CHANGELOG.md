@@ -9,6 +9,20 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-05
+
+### Fixed
+- **彻底修复真机挖孔/刘海屏打开全屏地图时底部浮动卡片被截断一半的历史问题（`MapSurfaceSlot.kt`、`ChatScreen.kt`）**：将 `DualModeMapExplorerDialog` 从独立 Android `Dialog` 次级窗口重构为 `MainActivity` 原生 Edge-to-Edge 窗口内的全屏叠加层（配合 `BackHandler` 响应系统返回键与显式根 `Box` 层级管理），彻底消除真机 ROM 上 `Dialog` 窗口无法进入挖孔状态栏而被整块下移导致的顶部深灰遮罩条与底部按钮截断问题；同步优化底部安全留白至 `14.dp` 并调整地图视野避让像素。
+- **全站排查并统一修复全部浮空弹窗与底部表单的 Edge-to-Edge 挖孔模糊、双倍底栏内边距与小屏截断隐患**：
+  - 在 `LiquidGlassEngine.kt` 升级 `ApplyWindowBehindBlur`（统一为次级 `Dialog`/`ModalBottomSheet` 窗口配置 `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS / SHORT_EDGES`、透明状态栏/导航栏与 `isNavigationBarContrastEnforced = false`），并新增 `LiquidGlassDialogHost` 统一承载全部 4 处浮空弹窗（`LiquidGlassConfirmDialog`、`DiagnosticLogViewerDialog`、`PlatformQrLoginModal`、`InteractiveVerificationWebViewDialog`），严格限定在 `safeTopBarPadding() ∩ safeBottomDockPadding(includeIme = true)` 安全视口内。
+  - 为全站全部 5 处 `ModalBottomSheet`（预选排程车、7 页设置、门店详情、平台风控验证、系统动作表）统一补充 `contentWindowInsets = { WindowInsets(0, 0, 0, 0) }`，消除三键导航栏/底部安全区双倍垫高与底部磨砂断层；统一 `PlatformChallengeSheet` 为顶角 `36.dp` 磨砂底板并补充纵向滚动；为 `PinboardBottomSheet` / `SettingsBottomSheet` 启用输入法键盘避让（`includeIme = true`）与按屏高动态计算的响应式分页高度（`computeResponsiveSheetPagerBounds`）。
+  - 修复打开左侧历史会话抽屉后按系统返回键直接退出 App 而非收起抽屉的问题（新增 `BackHandler(enabled = drawerState.isOpen)`）。
+
+### Added
+- **补齐窗口安全区与多形态真机边界自动化回归测试体系**：
+  - 在 `AdaptiveLayoutTest.kt` 新增响应式分页高度数学边界单测与静态架构防回归守卫（CI 自动校验全站零裸 `Dialog(` 调用、地图页禁用 `Dialog(`、全部 `ModalBottomSheet` 必须声明 `contentWindowInsets = WindowInsets(0)` + `ApplyWindowBehindBlur` + `safeBottomDockPadding`）。
+  - 新增 `scripts/verify_mumu_overlays_and_bounds.py` 多形态模拟器压力回归脚本，自动在顶底双刘海（`cutout.emulation.double`）+ 1.25x 大字体 + 瀑布曲面屏（`cutout.emulation.waterfall`）下遍历全站 10 个核心场景并通过 `uiautomator` 执行逐控件坐标安全边界数学断言。
+
 ## [1.5.0] - 2026-12-05
 
 ### Added
@@ -83,7 +97,8 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - **内置 13 个端侧 MCP 工具（`core/tools/` + `core/edge/`）**：高德 5 项地理路网 + `LocalTimeEngine` 防打烊引擎、携程酒店搜索与详情、小红书与大众点评一等公民只读提取及 SQLite 本地历史检索（禁用 FTS5）。
 - **加密存储与单元测试**：`SecretKeyStore`（`EncryptedSharedPreferences` 精确同源隔离 + 全局脱敏）、`LocalAgentDatabase`（TTL + 1000 条 LRU）及 10 套 JVM 单元测试。
 
-[Unreleased]: https://github.com/MARYCOMPLEX/where-in/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/MARYCOMPLEX/where-in/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/MARYCOMPLEX/where-in/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/MARYCOMPLEX/where-in/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.2...v1.4.0
 [1.3.2]: https://github.com/MARYCOMPLEX/where-in/compare/v1.3.1...v1.3.2

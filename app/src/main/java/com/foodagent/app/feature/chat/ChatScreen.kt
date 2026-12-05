@@ -1,6 +1,7 @@
 package com.foodagent.app.feature.chat
 
 import android.Manifest
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -903,7 +904,8 @@ fun ChatScreen(viewModel: ChatViewModel) {
         )
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWideTablet = maxWidth >= 720.dp
         if (isWideTablet) {
             Row(modifier = Modifier.fillMaxSize().background(CeladonCanvas)) {
@@ -934,6 +936,9 @@ fun ChatScreen(viewModel: ChatViewModel) {
             }
         } else {
             val drawerBackdropHaze = remember { HazeState() }
+            BackHandler(enabled = drawerState.isOpen) {
+                scope.launch { drawerState.close() }
+            }
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 scrimColor = Color(0x52081719),
@@ -1059,6 +1064,7 @@ fun ChatScreen(viewModel: ChatViewModel) {
                 }
             }
         )
+    }
     }
 
     // Shop Dossier ModalBottomSheet

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -627,16 +628,17 @@ fun ShopDetailBottomSheet(
         containerColor = Color(0xF0F7FBFA),
         scrimColor = Color(0x54081719),
         shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
-        dragHandle = { LiquidGlassSheetDragHandle() }
+        dragHandle = { LiquidGlassSheetDragHandle() },
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
     ) {
         ApplyWindowBehindBlur(blurRadiusPx = 56, dimAmount = 0.36f)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .safeBottomDockPadding()
                 .verticalScroll(rememberScrollState())
+                .safeBottomDockPadding()
                 .safeHorizontalEdges(spec = spec)
-                .padding(vertical = 6.dp),
+                .padding(top = 6.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Hero Rounded Photo + Dark-Glass Floating Rating Pill + Floating Close Orb (Screen 07!)

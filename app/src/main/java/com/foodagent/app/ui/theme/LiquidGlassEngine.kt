@@ -70,7 +70,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -800,17 +803,51 @@ fun LiquidGlassSlidingSegmentBar(
 }
 
 /**
- * Enables native Android 12+ (API 31+) OS compositor behind-window blur for Dialogs and
- * ModalBottomSheets so the live app behind the sheet genuinely blurs with zero frame drop.
+ * Enables native Android 12+ (API 31+) OS compositor behind-window blur AND full edge-to-edge
+ * cutout/system-bar extension for Dialogs and ModalBottomSheets so:
+ * 1. The live app behind the sheet/dialog genuinely blurs all the way under punch-holes & nav bars;
+ * 2. Secondary Dialog windows NEVER get pushed downward by a punch-hole/notch status bar strip
+ *    and NEVER clip bottom controls off-screen.
  */
 @Composable
-fun ApplyWindowBehindBlur(blurRadiusPx: Int = 52, dimAmount: Float = 0.34f) {
+fun ApplyWindowBehindBlur(
+    blurRadiusPx: Int = 52,
+    dimAmount: Float = 0.34f,
+    matchParentDialogWindow: Boolean = false
+) {
     val view = LocalView.current
     SideEffect {
-        val window: Window? = (view.parent as? DialogWindowProvider)?.window
-            ?: view.context.findActivityWindow()
+        val dialogWindow: Window? = (view.parent as? DialogWindowProvider)?.window
+        val window: Window? = dialogWindow ?: view.context.findActivityWindow()
         if (window != null) {
             window.setDimAmount(dimAmount)
+            if (dialogWindow != null) {
+                runCatching {
+                    WindowCompat.setDecorFitsSystemWindows(dialogWindow, false)
+                    @Suppress("DEPRECATION")
+                    dialogWindow.statusBarColor = android.graphics.Color.TRANSPARENT
+                    @Suppress("DEPRECATION")
+                    dialogWindow.navigationBarColor = android.graphics.Color.TRANSPARENT
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        dialogWindow.isNavigationBarContrastEnforced = false
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        val lp = dialogWindow.attributes
+                        lp.layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                        } else {
+                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                        }
+                        dialogWindow.attributes = lp
+                    }
+                    if (matchParentDialogWindow) {
+                        dialogWindow.setLayout(
+                            WindowManager.LayoutParams.MATCH_PARENT,
+                            WindowManager.LayoutParams.MATCH_PARENT
+                        )
+                    }
+                }
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 runCatching {
                     window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
@@ -819,6 +856,63 @@ fun ApplyWindowBehindBlur(blurRadiusPx: Int = 52, dimAmount: Float = 0.34f) {
                     window.attributes = lp
                 }
             }
+        }
+    }
+}
+
+/**
+ * Unified Edge-to-Edge Liquid Glass Dialog Host.
+ *
+ * Guarantees that EVERY floating modal dialog (Confirm, Diagnostic Logs, QR Auth, Verification
+ * WebView) extends its Gaussian blur scrim seamlessly under punch-holes/notches/nav bars while
+ * strictly centering and constraining its interactive card inside `safeTopBarPadding() ∩
+ * safeBottomDockPadding(includeIme = true)` so bottom buttons can NEVER be clipped off-screen.
+ */
+@Composable
+fun LiquidGlassDialogHost(
+    onDismissRequest: () -> Unit,
+    dismissOnClickOutside: Boolean = true,
+    blurRadiusPx: Int = 56,
+    dimAmount: Float = 0.36f,
+    verticalSafeMargin: Dp = 12.dp,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnClickOutside = dismissOnClickOutside
+        )
+    ) {
+        ApplyWindowBehindBlur(
+            blurRadiusPx = blurRadiusPx,
+            dimAmount = dimAmount,
+            matchParentDialogWindow = true
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    if (dismissOnClickOutside) onDismissRequest()
+                }
+                .safeTopBarPadding()
+                .safeBottomDockPadding(includeIme = true)
+                .padding(vertical = verticalSafeMargin),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                ),
+                contentAlignment = Alignment.Center,
+                content = content
+            )
         }
     }
 }

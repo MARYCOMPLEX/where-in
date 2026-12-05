@@ -194,6 +194,27 @@ fun Modifier.safeHorizontalEdges(
 )
 
 /**
+ * Computes safe minimum and maximum height bounds (in dp) for a scrollable `HorizontalPager`
+ * hosted inside a `ModalBottomSheet` (e.g. Pinboard or Settings) so bottom CTAs, headers, and
+ * system navigation bars / bottom cutouts NEVER push sheet content off-screen even on compact
+ * phones, landscape windows, or 1.3x font scaling.
+ */
+fun computeResponsiveSheetPagerBounds(
+    screenHeightDp: Int,
+    topReserveDp: Int = 56,
+    bottomInsetDp: Int = 0,
+    sheetChromeReserveDp: Int = 240,
+    preferredMinDp: Int = 220,
+    preferredMaxDp: Int = 460
+): Pair<Dp, Dp> {
+    val usableSheetBudget = (screenHeightDp - topReserveDp - bottomInsetDp - sheetChromeReserveDp)
+        .coerceAtLeast(140)
+    val maxDp = usableSheetBudget.coerceAtMost(preferredMaxDp)
+    val minDp = preferredMinDp.coerceAtMost(maxDp)
+    return minDp.dp to maxDp.dp
+}
+
+/**
  * Centers page content within a readable maximum width on Medium/Foldable displays while
  * filling edge-to-edge (with safe horizontal gutters) on Compact & Standard phones.
  */

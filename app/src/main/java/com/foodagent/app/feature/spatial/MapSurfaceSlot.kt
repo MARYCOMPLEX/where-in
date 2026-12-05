@@ -8,6 +8,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -19,6 +20,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,8 +83,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
@@ -295,28 +295,32 @@ fun DualModeMapExplorerDialog(
 
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    // Render directly inside MainActivity's edge-to-edge Window (instead of a secondary Dialog
+    // Window whose default cutout/system-bar insets shift the dialog downward on punch-hole/notch
+    // phones and clip the bottom floating card off-screen).
+    BackHandler(onBack = onDismiss)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(50f)
+            .background(CeladonMapBg)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(CeladonMapBg)
-        ) {
-            // 1. Full-Screen Offline Leaflet + AMap GCJ-02 Tile Map
-            SpatialWebViewSurface(
-                markers = visibleMarkers,
-                selectedId = selectedMarker?.id,
-                userLocationGcj02 = userLocationGcj02,
-                pinnedIds = pinnedIds,
-                pinnedNormNames = pinnedNormNames,
-                interactive = true,
-                topPaddingPx = 152,
-                bottomPaddingPx = 276,
+        // 1. Full-Screen Offline Leaflet + AMap GCJ-02 Tile Map
+        SpatialWebViewSurface(
+            markers = visibleMarkers,
+            selectedId = selectedMarker?.id,
+            userLocationGcj02 = userLocationGcj02,
+            pinnedIds = pinnedIds,
+            pinnedNormNames = pinnedNormNames,
+            interactive = true,
+            topPaddingPx = 152,
+            bottomPaddingPx = 290,
                 fitAllNonce = fitAllNonce,
                 focusUserNonce = focusUserNonce,
                 panSelectedNonce = panSelectedNonce,
@@ -789,7 +793,7 @@ fun DualModeMapExplorerDialog(
                     .fillMaxWidth()
                     .safeBottomDockPadding()
                     .safeHorizontalEdges(spec = mapSpec)
-                    .padding(vertical = 12.dp),
+                    .padding(top = 8.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Floating Right-Side Map Controls (+, -, FitAll, GPS, Pinboard)
@@ -1202,7 +1206,6 @@ fun DualModeMapExplorerDialog(
                 }
             }
         }
-    }
 }
 
 @Composable

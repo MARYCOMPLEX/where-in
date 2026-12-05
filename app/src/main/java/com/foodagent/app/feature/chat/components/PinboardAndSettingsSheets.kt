@@ -12,12 +12,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
@@ -85,6 +90,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -147,6 +153,7 @@ import com.foodagent.app.ui.theme.MintSoft
 import com.foodagent.app.ui.theme.PureWhite
 import com.foodagent.app.ui.theme.RosePrimary
 import com.foodagent.app.ui.theme.RoseSoft
+import com.foodagent.app.ui.theme.computeResponsiveSheetPagerBounds
 import com.foodagent.app.ui.theme.safeBottomDockPadding
 import com.foodagent.app.ui.theme.safeHorizontalEdges
 import com.foodagent.app.ui.theme.fallbackShopDrawableRes
@@ -258,22 +265,37 @@ fun PinboardBottomSheet(
     }.joinToString(" · ").ifEmpty { "空车" }
 
     val spec = LocalAdaptiveScreenSpec.current
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val bottomSafeInsetDp = WindowInsets.navigationBars
+        .union(WindowInsets.displayCutout)
+        .asPaddingValues()
+        .calculateBottomPadding()
+        .value
+        .toInt()
+    val (pinPagerMinDp, pinPagerMaxDp) = computeResponsiveSheetPagerBounds(
+        screenHeightDp = screenHeightDp,
+        bottomInsetDp = bottomSafeInsetDp,
+        sheetChromeReserveDp = 250,
+        preferredMinDp = 200,
+        preferredMaxDp = 420
+    )
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = Color(0xF0F7FBFA),
         scrimColor = Color(0x54081719),
         shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
-        dragHandle = { LiquidGlassSheetDragHandle() }
+        dragHandle = { LiquidGlassSheetDragHandle() },
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
     ) {
         ApplyWindowBehindBlur(blurRadiusPx = 56, dimAmount = 0.36f)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .safeBottomDockPadding()
+                .safeBottomDockPadding(includeIme = true)
                 .safeHorizontalEdges(spec = spec)
-                .padding(vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(top = 6.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Sheet Title + Clear Confirmation Trigger + Close Orb
             Row(
@@ -340,7 +362,7 @@ fun PinboardBottomSheet(
                 state = pagerState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 240.dp, max = 420.dp),
+                    .heightIn(min = pinPagerMinDp, max = pinPagerMaxDp),
                 verticalAlignment = Alignment.Top
             ) { page ->
                 if (page == 0) {
@@ -1013,6 +1035,20 @@ fun SettingsBottomSheet(
     }
 
     val spec = LocalAdaptiveScreenSpec.current
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val bottomSafeInsetDp = WindowInsets.navigationBars
+        .union(WindowInsets.displayCutout)
+        .asPaddingValues()
+        .calculateBottomPadding()
+        .value
+        .toInt()
+    val (settingsPagerMinDp, settingsPagerMaxDp) = computeResponsiveSheetPagerBounds(
+        screenHeightDp = screenHeightDp,
+        bottomInsetDp = bottomSafeInsetDp,
+        sheetChromeReserveDp = 196,
+        preferredMinDp = 240,
+        preferredMaxDp = 470
+    )
     val dateFmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
 
     ModalBottomSheet(
@@ -1021,15 +1057,16 @@ fun SettingsBottomSheet(
         containerColor = Color(0xF0F7FBFA),
         scrimColor = Color(0x54081719),
         shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
-        dragHandle = { LiquidGlassSheetDragHandle() }
+        dragHandle = { LiquidGlassSheetDragHandle() },
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
     ) {
         ApplyWindowBehindBlur(blurRadiusPx = 56, dimAmount = 0.36f)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .safeBottomDockPadding()
+                .safeBottomDockPadding(includeIme = true)
                 .safeHorizontalEdges(spec = spec)
-                .padding(vertical = 6.dp),
+                .padding(top = 6.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Header
@@ -1116,12 +1153,12 @@ fun SettingsBottomSheet(
                 }
             }
 
-            // Focused Swipeable 6-Tab Content Body (each fits cleanly without endless scrolling!)
+            // Focused Swipeable 7-Tab Content Body (responsive height safe across compact & cutout screens!)
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 340.dp, max = 470.dp),
+                    .heightIn(min = settingsPagerMinDp, max = settingsPagerMaxDp),
                 verticalAlignment = Alignment.Top
             ) { page ->
                 when (page) {
