@@ -9,6 +9,18 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## [Unreleased]
 
+## [1.5.4] - 2026-12-06
+
+### Added
+- **全新高质感开屏启动体验「V04 · 江南水墨晕染（Jiangnan Ink Bloom）」（`JiangnanInkSplashOverlay.kt`、`MainActivity.kt`、`res/font/noto_serif_*`）**：
+  - 以宣纸暖白底布（`#F7F4EC`）叠加低透明纸纤维纹理，内置 12 KB 精简子集版 SIL OFL 思源宋体（Medium/Bold）与斜体衬线字体，确保全机型呈现正统宋体书法「食途」与斜体 `WHERE-IN` 字标而不回退为黑体。
+  - 实现多层青瓷水墨径向晕染、墨韵水线、双层江南远山薄雾缓升、朱砂方印「味」弹性落纸与微涟漪动效；使用 `drawBehind` 将水墨中心光学锁定在书法轴心（兼容各种长宽比与横竖屏），并以 `withFrameNanos` 双帧同步确保首帧排版完成后从墨滴初晕完整起播，约 1.5 秒轻抬淡出无缝进入底层并行就绪的主页工作台（260ms 后轻点屏幕可加速跳过，同时兼容系统关闭动画选项）。
+
+### Fixed
+- **彻底消除 Android 12–15 纯黑冷启动屏与居中原生图标闪现（`values-v31/themes.xml`、`splash_transparent_icon.xml`、`values*/themes.xml`、`MainActivity.kt`）**：
+  - 新增 `values-v31/themes.xml` 并将系统 `windowSplashScreenBackground` 与低版本 `windowBackground` 统一配置为宣纸暖白 `#F7F4EC`，配合透明占位图标 `splash_transparent_icon.xml` 与 `splashScreen.setOnExitAnimationListener { it.remove() }` 实现 0ms 无黑屏、无丑图标无缝交接。
+  - 通过进程级标记保证开屏动画仅在冷启动播放一次（横竖屏/字号变更不重播），并将 Android 13+ 通知权限弹窗延后至开屏结束后触发，避免打断开屏画面；同步在 `AdaptiveLayoutTest.kt` 补充启动主题防黑屏、字体资源与交接逻辑守护单测。
+
 ## [1.5.3] - 2026-12-06
 
 ### Fixed

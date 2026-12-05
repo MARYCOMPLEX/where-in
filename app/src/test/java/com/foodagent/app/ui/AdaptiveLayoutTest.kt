@@ -193,4 +193,60 @@ class AdaptiveLayoutTest {
             }
         }
     }
+
+    @Test
+    fun android12SplashThemeUsesWarmXuanPaperAndTransparentIconWithoutBlackFlash() {
+        val resRoot = listOf(File("src/main/res"), File("app/src/main/res"))
+            .firstOrNull { it.isDirectory }
+            ?: error("Could not locate app/src/main/res from ${File(".").absolutePath}")
+
+        val v31Theme = File(resRoot, "values-v31/themes.xml")
+        assertTrue("values-v31/themes.xml must exist to eliminate Android 12+ black launch splash", v31Theme.isFile)
+        val v31Xml = v31Theme.readText(Charsets.UTF_8)
+        assertTrue(
+            "values-v31/themes.xml must set warm Xuan-paper #F7F4EC windowSplashScreenBackground",
+            "android:windowSplashScreenBackground\">#F7F4EC<" in v31Xml
+        )
+        assertTrue(
+            "values-v31/themes.xml must hide the default centered launcher icon with splash_transparent_icon",
+            "android:windowSplashScreenAnimatedIcon\">@drawable/splash_transparent_icon<" in v31Xml
+        )
+        assertTrue(
+            "values-v31/themes.xml must preserve edge-to-edge always cutout mode",
+            "android:windowLayoutInDisplayCutoutMode\">always<" in v31Xml
+        )
+        assertTrue(
+            "splash_transparent_icon.xml drawable must exist",
+            File(resRoot, "drawable/splash_transparent_icon.xml").isFile
+        )
+
+        // All fallback themes (API 26-30) should also match #F7F4EC Xuan-paper seamlessly
+        listOf("values/themes.xml", "values-v28/themes.xml", "values-v30/themes.xml").forEach { rel ->
+            val xml = File(resRoot, rel).readText(Charsets.UTF_8)
+            assertTrue("$rel must use #F7F4EC Xuan-paper windowBackground", "#F7F4EC" in xml)
+        }
+
+        // Bundled Noto Serif SC + Italic splash subset fonts must exist
+        listOf(
+            "font/noto_serif_sc_splash_medium.ttf",
+            "font/noto_serif_sc_splash_bold.ttf",
+            "font/noto_serif_splash_italic.ttf"
+        ).forEach { rel ->
+            val fontFile = File(resRoot, rel)
+            assertTrue("Missing splash serif font $rel", fontFile.isFile && fontFile.length() > 1000L)
+        }
+
+        // MainActivity must install immediate Android 12+ splash handoff and render JiangnanInkSplashOverlay
+        val srcRoot = listOf(File("src/main/java/com/foodagent/app"), File("app/src/main/java/com/foodagent/app"))
+            .first { it.isDirectory }
+        val mainActivity = File(srcRoot, "MainActivity.kt").readText(Charsets.UTF_8)
+        assertTrue(
+            "MainActivity must remove the OS splash immediately via setOnExitAnimationListener",
+            "setOnExitAnimationListener" in mainActivity
+        )
+        assertTrue(
+            "MainActivity must mount JiangnanInkSplashOverlay on cold start",
+            "JiangnanInkSplashOverlay(" in mainActivity
+        )
+    }
 }
